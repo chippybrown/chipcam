@@ -1,0 +1,10 @@
+/target/
+*.cam.json
+!docs/**/*.cam.json
+/screenshots/
+__pycache__/
+*.nc
+*.exe
+*.zip
+*.wasm
+*.bak

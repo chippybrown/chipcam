@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChipCAM</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><img src="favicon.svg" alt=""> ChipCAM <span id="app-version" class="muted"></span> <span id="design-name" class="muted"></span></div>
+  <div class="group">
+    <button id="btn-import" title="Import a SolidCraft .sc design (read-only)">Import .sc</button>
+    <button id="btn-reimport" title="Re-read the design after editing it in SolidCraft; keeps your layout and rules">Re-import</button>
+    <button id="btn-autonest" title="Lay every part out again automatically">Auto-Nest</button>
+    <button id="btn-arrange" aria-pressed="false" title="Arrange is locked">🔒 Arrange</button>
+    <button id="btn-export" class="primary" title="Write the Masso ATC .nc files beside the .sc file">Export Masso .nc</button>
+  </div>
+  <div class="group">
+    <span class="label">View</span>
+    <button data-view="top">Top</button><button data-view="iso">Iso</button><button data-view="front">Front</button><button data-view="fit" title="Fit the active sheet">Fit</button>
+  </div>
+  <div class="group layers">
+    <label class="chip cut"><input type="checkbox" data-layer="cut" checked> Cut</label>
+    <label class="chip ramp"><input type="checkbox" data-layer="ramp" checked> Ramp</label>
+    <label class="chip plunge"><input type="checkbox" data-layer="plunge" checked> Plunge/Retract</label>
+    <label class="chip rapid"><input type="checkbox" data-layer="rapid" checked> Rapid</label>
+    <label class="chip tabs"><input type="checkbox" data-layer="tabs" checked> Tabs</label>
+    <label class="chip plain"><input type="checkbox" data-layer="parts" checked> Parts</label>
+    <label class="chip plain"><input type="checkbox" data-layer="stock"> Stock</label>
+    <label class="chip plain" title="Show or hide the part name labels on the sheets"><input type="checkbox" data-layer="labels" checked> Labels</label>
+    <label class="chip plain" title="Only draw the toolpath the simulation has run so far"><input type="checkbox" data-layer="trail"> Trail</label>
+  </div>
+  <div class="group right">
+    <select id="units" title="Display units"><option value="in">in</option><option value="mm">mm</option></select>
+  </div>
+</header>
+
+<aside id="sidebar">
+  <nav class="tabs">
+    <button data-tab="sheets" class="active">Sheets</button>
+    <button data-tab="parts">Parts</button>
+    <button data-tab="ops">Operations</button>
+    <button data-tab="tools" title="Tool Library (double-click to pop out the manager)">Tool Library ⤢</button>
+    <button data-tab="gcode">G-code</button>
+    <button data-tab="log">Log</button>
+  </nav>
+  <section id="tab-sheets" class="tab active"></section>
+  <section id="tab-parts" class="tab"></section>
+  <section id="tab-ops" class="tab"></section>
+  <section id="tab-tools" class="tab"></section>
+  <section id="tab-gcode" class="tab"><pre id="gcode"></pre></section>
+  <section id="tab-log" class="tab"></section>
+</aside>
+
+<main id="viewport">
+  <div id="selbar" class="hidden">
+    <span id="sel-name"></span>
+    <button id="sel-rot" title="Rotate 90° (R)">⟲ Rotate 90°</button>
+    <button id="sel-flip" title="Turn over (F)">⇋ Flip</button>
+    <button id="sel-excl" title="Leave out of the cut (X)">Exclude</button>
+    <select id="sel-sheet" title="Move to another sheet of the same thickness"></select>
+  </div>
+  <div id="hint">Click a part to select · unlock <b>Arrange</b> to drag parts · middle-drag orbit · Shift+middle-drag or right-drag pan · scroll zoom · <b>R</b> rotate · <b>F</b> flip · <b>X</b> exclude · <b>Space</b> play</div>
+  <div id="warnbox" class="hidden"></div>
+  <div id="empty" class="hidden">
+    <h2>No design loaded</h2>
+    <p>Click <b>Import .sc</b> and give the path of a SolidCraft design.<br>ChipCAM only reads it; all CAM settings live in <code>&lt;design&gt;.cam.json</code> beside it.</p>
+  </div>
+  <div id="toast"></div>
+</main>
+
+<footer id="simbar">
+  <button id="sim-restart" title="Back to the start (Home)">⏮</button>
+  <button id="sim-play" class="primary" title="Play / pause (Space)">▶</button>
+  <select id="sim-sheet" title="Sheet to simulate"></select>
+  <input id="sim-scrub" type="range" min="0" max="10000" value="0" step="1">
+  <select id="sim-speed" title="Simulation speed">
+    <option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option>
+  </select>
+  <button id="sim-follow" class="chip plain" title="Follow Bit: keep the bit centred in the view while the simulation runs (zoom and orbit still work; panning turns it off)" aria-pressed="false">Follow Bit</button>
+  <div id="readout">
+    <span id="ro-tool" class="tool">T–</span>
+    <span id="ro-xyz">X – Y – Z –</span>
+    <span id="ro-feed">F –</span>
+    <span id="ro-op" class="muted">–</span>
+    <span id="ro-depth" class="depth">–</span>
+    <span id="ro-time">0:00 / 0:00</span>
+  </div>
+</footer>
+
+<dialog id="dlg-tools" class="toolmgr">
+  <div class="tm-top">
+    <div><h3>Tool Library <span class="muted" id="tm-file">· chipcam-tools.json</span></h3><div id="tm-sub" class="muted"></div></div>
+    <div class="tm-actions"><span id="tm-units" class="tm-units" title="Units shown and edited in the Tool Library (saved to the file as mm either way)"><button type="button" data-tmu="mm">mm</button><button type="button" data-tmu="in">in</button></span><button id="tm-add" title="Add another tool number">+ Add Tool #</button><button id="tm-import" title="Import a tool library from a JSON file (ChipCAM or Fusion 360 export)">Import…</button><button id="tm-export" title="Download the tool library as chipcam-tools.json">Export</button><button id="tm-cancel">Cancel</button><button id="tm-save" class="primary" disabled>Save Tool Library</button><button id="tm-close" class="x" title="Close (Esc)">×</button></div>
+  </div>
+  <div id="tm-err" class="tm-err"></div>
+  <div class="tm-scroll"><table class="tm-table" id="tm-table"><thead id="tm-head"></thead><tbody id="tm-body"></tbody></table></div>
+  <div class="muted small tm-foot">Save writes the file (the first save keeps a copy as chipcam-tools.json.bak) and recalculates the toolpaths. Pass depth is the pocket step; Cut-out pass is this job's profile step (kept in the .cam.json). Hover a tool number to see where its feeds come from.</div>
+</dialog>
+
+<dialog id="dlg-tlib-import">
+  <h3>Import tool library</h3>
+  <p class="muted small">Choose a JSON file: a ChipCAM tool library, or a Fusion 360 tool library export.</p>
+  <input type="file" id="tli-file" accept=".json,application/json">
+  <div id="tli-info" style="margin-top:10px"></div>
+  <div id="tli-err" class="tm-err"></div>
+  <menu>
+    <button type="button" id="tli-cancel">Cancel</button>
+    <button type="button" id="tli-merge" disabled title="Tools with the same number are replaced; new tools are added">Merge</button>
+    <button type="button" id="tli-replace" class="primary" disabled title="Replace the whole library with this file">Replace</button>
+  </menu>
+</dialog>
+
+<dialog id="dlg-import">
+  <form method="dialog">
+    <h3>Import a SolidCraft design</h3>
+    <p class="muted">Full path of the <code>.sc</code> file on this computer. It is read with <code>solidcraft-cli</code> and never changed.</p>
+    <input id="import-path" type="text" spellcheck="false" placeholder="C:\Users\you\Documents\SolidCraft\My Projects\cabinet.sc">
+    <menu><button value="cancel">Cancel</button><button id="import-go" value="ok" class="primary">Import</button></menu>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

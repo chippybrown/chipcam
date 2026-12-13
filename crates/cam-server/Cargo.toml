@@ -1,0 +1,16 @@
+[package]
+name = "chipcam"
+description = "ChipCAM: local web UI + JSON API for SolidCraft sheet CAM (run it and open http://127.0.0.1:7842)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "chipcam"
+path = "src/main.rs"
+
+[dependencies]
+chipcam-core = { path = "../cam-core" }
+chipcam-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true

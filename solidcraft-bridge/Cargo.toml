@@ -1,0 +1,20 @@
+[package]
+name = "chipcam"
+version = "0.5.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "SolidCraft plugin: hand the open design to ChipCAM"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.63"
+serde_json = "1"
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

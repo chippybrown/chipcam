@@ -1,0 +1,8 @@
+ChipCAM for SolidCraft
+Copyright 2026 Chip Brown and contributors
+
+This product builds on:
+- Carvepath engine (CAMCarve), Apache License 2.0 - toolpath generation, posts, tool library, estimates.
+- Sheet Arrange core, Apache License 2.0 - sheet nesting and face-up orientation.
+- cavalier_contours, MIT OR Apache-2.0 - polyline offsets and booleans.
+- three.js r170 (web/vendor/three), MIT License - see web/vendor/three/LICENSE.

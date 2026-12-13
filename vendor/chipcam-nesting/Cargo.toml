@@ -1,0 +1,9 @@
+[package]
+name = "chipcam-nesting"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "ChipCAM nesting: face-up scoring, grain-aware multi-sheet packing and thickness grouping for flat CNC panels"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }

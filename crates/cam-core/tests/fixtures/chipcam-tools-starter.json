@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "materials": [
+    "Plywood"
+  ],
+  "machines": [
+    "Masso"
+  ],
+  "groups": [
+    {
+      "name": "End Mills",
+      "tools": [
+        {
+          "id": "t1-1-2in-flat-endmill",
+          "name": "1/2\" Flat Endmill",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "end_mill",
+            "diameter": 12.7,
+            "flutes": 3,
+            "flute_length": 25.4
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 4.0,
+              "stepover": 0.4,
+              "rpm": 18000,
+              "feed": 4500,
+              "plunge_feed": 1500
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 1
+            }
+          ],
+          "units": "in"
+        },
+        {
+          "id": "t2-1-4in-flat-endmill",
+          "name": "1/4\" Flat Endmill",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "end_mill",
+            "diameter": 6.35,
+            "flutes": 2,
+            "flute_length": 20.0
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 3.0,
+              "stepover": 0.4,
+              "rpm": 18000,
+              "feed": 3800,
+              "plunge_feed": 1500
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 2
+            }
+          ],
+          "units": "in"
+        },
+        {
+          "id": "t3-1-8in-flat-endmill",
+          "name": "1/8\" Flat Endmill",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "end_mill",
+            "diameter": 3.175,
+            "flutes": 2,
+            "flute_length": 12.7
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 2.0,
+              "stepover": 0.4,
+              "rpm": 18000,
+              "feed": 2200,
+              "plunge_feed": 900
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 3
+            }
+          ],
+          "units": "in"
+        },
+        {
+          "id": "t4-6-mm-flat-endmill",
+          "name": "6 mm Flat Endmill",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "end_mill",
+            "diameter": 6.0,
+            "flutes": 2,
+            "flute_length": 20.0
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 3.0,
+              "stepover": 0.4,
+              "rpm": 18000,
+              "feed": 3600,
+              "plunge_feed": 1400
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 4
+            }
+          ],
+          "units": "mm"
+        },
+        {
+          "id": "t7-3-mm-flat-endmill",
+          "name": "3 mm Flat Endmill",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "end_mill",
+            "diameter": 3.0,
+            "flutes": 2,
+            "flute_length": 12.0
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 1.5,
+              "stepover": 0.4,
+              "rpm": 18000,
+              "feed": 2000,
+              "plunge_feed": 800
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 7
+            }
+          ],
+          "units": "mm"
+        }
+      ]
+    },
+    {
+      "name": "Ball Nose",
+      "tools": [
+        {
+          "id": "t5-1-4in-ball-nose",
+          "name": "1/4\" Ball Nose",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "ball_nose",
+            "diameter": 6.35,
+            "flutes": 2,
+            "flute_length": 20.0
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 1.5,
+              "stepover": 0.15,
+              "rpm": 18000,
+              "feed": 3000,
+              "plunge_feed": 1000
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 5
+            }
+          ],
+          "units": "in"
+        },
+        {
+          "id": "t6-6-mm-ball-nose",
+          "name": "6 mm Ball Nose",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "ball_nose",
+            "diameter": 6.0,
+            "flutes": 2,
+            "flute_length": 20.0
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 1.5,
+              "stepover": 0.15,
+              "rpm": 18000,
+              "feed": 3000,
+              "plunge_feed": 1000
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 6
+            }
+          ],
+          "units": "mm"
+        }
+      ]
+    },
+    {
+      "name": "V-Bits",
+      "tools": [
+        {
+          "id": "t10-60-degree-v-bit",
+          "name": "60 Degree V-Bit",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "v_bit",
+            "diameter": 12.7,
+            "flutes": 2,
+            "flute_length": 12.0,
+            "angle_deg": 60.0,
+            "tip_diameter": 0.0
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 2.0,
+              "stepover": 0.1,
+              "rpm": 15000,
+              "feed": 2000,
+              "plunge_feed": 800
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 10
+            }
+          ],
+          "units": "in"
+        },
+        {
+          "id": "t12-90-degree-v-bit",
+          "name": "90 Degree V-Bit",
+          "notes": "ChipCAM starter library: generic starting values, tune them for your machine and material.",
+          "geometry": {
+            "kind": "v_bit",
+            "diameter": 25.4,
+            "flutes": 2,
+            "flute_length": 12.0,
+            "angle_deg": 90.0,
+            "tip_diameter": 0.0
+          },
+          "cutting": [
+            {
+              "material": "Plywood",
+              "machine": "Masso",
+              "pass_depth": 2.0,
+              "stepover": 0.1,
+              "rpm": 15000,
+              "feed": 2000,
+              "plunge_feed": 800
+            }
+          ],
+          "numbers": [
+            {
+              "machine": "Masso",
+              "number": 12
+            }
+          ],
+          "units": "in"
+        }
+      ]
+    }
+  ]
+}

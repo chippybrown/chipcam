@@ -1,0 +1,60 @@
+{
+  "id": "chipcam",
+  "name": "ChipCAM",
+  "version": "0.5.1",
+  "description": "Open the current design in ChipCAM (sheet nesting, Masso toolpaths, simulation), including changes not saved yet. It saves a copy into ChipCAM's handoff folder; the design's own file is not changed.",
+  "capabilities": [
+    "commands@0.2"
+  ],
+  "min_host_version": "0.59.0",
+  "runtime": {
+    "module": "chipcam.wasm",
+    "commands": [
+      "doc.info",
+      "file.save"
+    ],
+    "limits": {
+      "fuel": 1000000000,
+      "memory_mib": 16,
+      "deadline_ms": 30000
+    },
+    "permissions": {
+      "files": [
+        {
+          "name": "handoff",
+          "read": true,
+          "write": true
+        }
+      ],
+      "clock": false,
+      "command_groups": [
+        "doc",
+        "file"
+      ],
+      "input_folder": false,
+      "net": false
+    },
+    "entries": [
+      {
+        "name": "send",
+        "kind": "command",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "ribbon",
+            "name": "Manage",
+            "label": "ChipCAM"
+          }
+        ],
+        "input_schema": {
+          "type": "object",
+          "title": "ChipCAM",
+          "description": "Open the current design in ChipCAM",
+          "properties": {},
+          "x-solidcraft-dialog": false,
+          "x-solidcraft-icon": "icons/chipcam.svg"
+        }
+      }
+    ]
+  }
+}
