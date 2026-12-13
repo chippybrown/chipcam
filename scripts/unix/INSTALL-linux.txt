@@ -1,0 +1,58 @@
+ChipCAM for Linux
+=================
+
+ChipCAM is a CAM companion for SolidCraft. It runs on your computer and opens in your
+web browser at http://127.0.0.1:7842. It reads your SolidCraft designs through
+solidcraft-cli, which comes with SolidCraft.
+
+Install
+1. Unpack ChipCAM-linux-x86_64.tar.gz:   tar xzf ChipCAM-linux-x86_64.tar.gz
+2. In the new folder run:               ./install.sh
+
+install.sh copies (nothing outside your home folder, no sudo):
+- chipcam into ~/.local/share/ChipCAM  ($XDG_DATA_HOME/ChipCAM if XDG_DATA_HOME is set)
+  (an existing copy is kept as chipcam.prev)
+- chipcam-tools-starter.json, a sample library, into the same folder
+- a link named chipcam into ~/.local/bin, so you can type "chipcam"   (--no-launcher skips it)
+- the SolidCraft plugin into ~/.local/share/solidcraft/plugins/chipcam  ($XDG_DATA_HOME/solidcraft/plugins/chipcam if set)   (--no-plugin skips it)
+Add --autostart to start "chipcam --watch" at login.
+
+Your own tool library, chipcam-tools.json in that folder, is never replaced or created by the
+installer. With no library, ChipCAM starts on the built-in starter library; use Import in the
+Tool Library to load yours.
+
+Run it
+    chipcam "My Design.sc"      open one design (a browser tab opens)
+    chipcam --watch             wait for SolidCraft's ChipCAM button
+    chipcam paths               show where ChipCAM keeps its files and finds solidcraft-cli
+
+ChipCAM finds solidcraft-cli by: --cli PATH, the SOLIDCRAFT_CLI variable, your PATH, then
+/usr/bin (the .deb and .rpm), /usr/local/bin, ~/.local/bin and /opt/solidcraft/bin.
+With the AppImage, Flatpak or Snap there is no solidcraft-cli on your PATH: download SolidCraft's
+separate command-line package, or set SOLIDCRAFT_CLI to the full path of a solidcraft-cli.
+
+Getting the SolidCraft plugin
+- install.sh puts the plugin in ~/.local/share/solidcraft/plugins/chipcam.
+  By hand: copy the plugin/chipcam folder into SolidCraft's plugins folder.
+- Approve its permissions: in SolidCraft open Preferences > Plugins, choose Install plugin...,
+  pick chipcam-plugin.zip from this download, set the folder named "handoff" to
+  ~/.local/share/ChipCAM/handoff, and confirm. (Use the full path, for example the one install.sh prints.)
+  A plugin copied in by install.sh or by hand is not approved yet, and a replaced plugin needs
+  approval again. It asks to read the design's path and unsaved state, to save a copy of the design,
+  and to read and write the handoff folder. It gets no network access and does not change your
+  design's file.
+- Restart SolidCraft fully.
+- The ChipCAM button is on the Manage tab of the ribbon. It sends the open design, including
+  unsaved changes, to ChipCAM, which must be running ("chipcam --watch").
+
+Troubleshooting
+- No ChipCAM button: check plugins/chipcam/plugin.json exists in SolidCraft's plugins folder,
+  restart SolidCraft fully, and check ChipCAM is listed and switched on in Preferences > Plugins.
+- Button does nothing, or a permission error: approve the plugin again as above.
+- http://127.0.0.1:7842 doesn't open: start "chipcam --watch". If something else uses port 7842,
+  stop it, or run chipcam with --port.
+- "solidcraft-cli not found": see above; "chipcam paths" shows what ChipCAM looked at.
+
+Upgrade
+Download the latest ChipCAM-linux-x86_64.tar.gz, unpack it and run install.sh again. If the plugin changed,
+approve it again as above. Your tool library and job files stay as they are.

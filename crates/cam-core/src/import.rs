@@ -55,7 +55,8 @@ pub struct ImportedDesign {
     pub skipped: Vec<(String, String)>,
 }
 
-/// Where solidcraft-cli is: `SOLIDCRAFT_CLI`, then PATH, then the usual install folders.
+/// Where solidcraft-cli is: `SOLIDCRAFT_CLI`, then PATH, then the usual install folders for this system
+/// (see [`crate::platform::cli_guesses_for`]).
 pub fn find_cli(explicit: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = explicit {
         return Some(p.to_path_buf());
@@ -63,7 +64,8 @@ pub fn find_cli(explicit: Option<&Path>) -> Option<PathBuf> {
     if let Ok(p) = std::env::var("SOLIDCRAFT_CLI") {
         return Some(PathBuf::from(p));
     }
-    let exe = if cfg!(windows) { "solidcraft-cli.exe" } else { "solidcraft-cli" };
+    let os = crate::platform::Os::current();
+    let exe = crate::platform::cli_name(os);
     if let Ok(path) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path) {
             let c = dir.join(exe);
@@ -72,20 +74,7 @@ pub fn find_cli(explicit: Option<&Path>) -> Option<PathBuf> {
             }
         }
     }
-    let mut guesses: Vec<PathBuf> = vec![];
-    if cfg!(windows) {
-        for base in ["ProgramFiles", "LOCALAPPDATA"] {
-            if let Ok(b) = std::env::var(base) {
-                guesses.push(Path::new(&b).join("SolidCraft").join(exe));
-                guesses.push(Path::new(&b).join("Programs").join("SolidCraft").join(exe));
-                guesses.push(Path::new(&b).join("SolidCraft").join("bin").join(exe));
-            }
-        }
-    } else {
-        guesses.push(PathBuf::from("/usr/local/bin").join(exe));
-        guesses.push(PathBuf::from("/opt/solidcraft/bin").join(exe));
-    }
-    guesses.into_iter().find(|p| p.is_file())
+    crate::platform::cli_guesses_for(os, &crate::platform::process_env).into_iter().find(|p| p.is_file())
 }
 
 fn run_cli(cli: &Path, args: &[&str]) -> Result<String, String> {

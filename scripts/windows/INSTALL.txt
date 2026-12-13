@@ -1,0 +1,51 @@
+ChipCAM for Windows
+===================
+
+Install
+1. Close SolidCraft.
+2. Unzip ChipCAM-windows.zip.
+3. Double-click install.cmd.
+
+install.cmd copies:
+- chipcam.exe, Launch-ChipCAM.cmd and ChipCAM-Watcher.vbs into %LOCALAPPDATA%\ChipCAM
+  (an existing chipcam.exe is kept as chipcam.prev.exe)
+- ChipCAM-Watcher.vbs into your Startup folder, so ChipCAM starts at sign-in
+- the SolidCraft plugin (plugin.json, chipcam.wasm, icons) into
+  %LOCALAPPDATA%\SolidCraft\plugins\chipcam
+- chipcam-tools-starter.json, a sample library, into %LOCALAPPDATA%\ChipCAM
+
+Your own tool library, %LOCALAPPDATA%\ChipCAM\chipcam-tools.json, is never replaced.
+With no library, ChipCAM starts on the built-in starter library; use Import in the
+Tool Library to load yours.
+
+Getting the SolidCraft plugin
+- install.cmd puts the plugin in %LOCALAPPDATA%\SolidCraft\plugins\chipcam.
+  By hand: copy the plugin\chipcam folder into %LOCALAPPDATA%\SolidCraft\plugins\.
+- Approve its permissions: in SolidCraft open Preferences > Plugins, choose
+  Install plugin..., pick chipcam-plugin.zip from this download, set the folder
+  named "handoff" to %LOCALAPPDATA%\ChipCAM\handoff, and confirm.
+  A plugin copied in by install.cmd or by hand is not approved yet, and a replaced
+  plugin needs approval again.
+  It asks to read the design's path and unsaved state, to save a copy of the
+  design, and to read and write the handoff folder. It gets no network access and
+  does not change your design's file.
+- Restart SolidCraft fully.
+- The ChipCAM button is on the Manage tab of the ribbon. It sends the open design,
+  including unsaved changes, to ChipCAM.
+
+Troubleshooting
+- No ChipCAM button: check plugins\chipcam\plugin.json exists, restart SolidCraft
+  fully, and check ChipCAM is listed and switched on in Preferences > Plugins.
+- Button does nothing, or a permission error: approve the plugin again as above.
+- ChipCAM not running (http://127.0.0.1:7842 doesn't open): double-click
+  ChipCAM-Watcher.vbs in %LOCALAPPDATA%\ChipCAM, or run Launch-ChipCAM.cmd.
+
+Upgrade
+Download the latest ChipCAM-windows.zip, close SolidCraft, unzip it and run
+install.cmd again. If the plugin changed, approve it again as above.
+Your tool library and job files stay as they are.
+
+Then open a design with Launch-ChipCAM.cmd, or use the ChipCAM button in SolidCraft.
+ChipCAM runs at http://127.0.0.1:7842.
+
+ChipCAM reads SolidCraft designs through solidcraft-cli, which comes with SolidCraft.

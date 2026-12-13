@@ -61,20 +61,10 @@ fn eq(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
-/// ChipCAM's own data folder: %LOCALAPPDATA%\ChipCAM on Windows, else $XDG_DATA_HOME/chipcam
-/// or ~/.local/share/chipcam.
+/// ChipCAM's own data folder: %LOCALAPPDATA%\ChipCAM on Windows, ~/Library/Application Support/ChipCAM
+/// on macOS, $XDG_DATA_HOME/ChipCAM or ~/.local/share/ChipCAM on Linux. See [`crate::platform`].
 pub fn data_dir() -> PathBuf {
-    if cfg!(windows) {
-        if let Ok(b) = std::env::var("LOCALAPPDATA") {
-            return Path::new(&b).join("ChipCAM");
-        }
-    } else if let Ok(b) = std::env::var("XDG_DATA_HOME") {
-        if !b.is_empty() {
-            return Path::new(&b).join("chipcam");
-        }
-    }
-    let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_else(|_| ".".into());
-    if cfg!(windows) { Path::new(&home).join("AppData").join("Local").join("ChipCAM") } else { Path::new(&home).join(".local").join("share").join("chipcam") }
+    crate::platform::data_dir()
 }
 
 /// ChipCAM's own tool library file: <data folder>/chipcam-tools.json.

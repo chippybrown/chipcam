@@ -4,6 +4,7 @@
 
 - Tool Library pop-out: new **Tools** and **Rules** tabs; the cut rules moved out of the side panel into the Rules tab.
 - README: project status note (early, few cuts tested, verify toolpaths and simulation before cutting).
+- ChipCAM now runs on Linux and macOS as well as Windows. Releases build `ChipCAM-windows.zip`, `ChipCAM-linux-x86_64.tar.gz` and `ChipCAM-macos.zip` (universal, unsigned, not yet tested on real Mac hardware) on GitHub, each with `install.sh` (Linux and macOS) or `install.cmd` and the SolidCraft plugin. ChipCAM's data folder, the handoff folder and the `solidcraft-cli` search are now correct for each system (Linux: `~/.local/share/ChipCAM`, which replaces the earlier lowercase `chipcam` folder; macOS: `~/Library/Application Support/ChipCAM`; Windows is unchanged). New `chipcam paths` command. CI builds and tests on all three systems.
 - README and INSTALL.txt: new "Getting the SolidCraft plugin" instructions (install, approving the plugin's permissions, the ChipCAM button, manual install, troubleshooting). The download now includes `chipcam-plugin.zip` for approving the plugin through SolidCraft.
 
 ## 0.5.1 - 2026-12-13

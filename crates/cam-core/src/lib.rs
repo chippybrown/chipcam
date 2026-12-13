@@ -9,6 +9,7 @@ pub mod geom;
 pub mod gcode;
 pub mod import;
 pub mod parts;
+pub mod platform;
 pub mod project;
 pub mod rabbet;
 pub mod rest;

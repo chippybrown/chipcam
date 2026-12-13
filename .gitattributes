@@ -1,0 +1,6 @@
+# Keep each script's line endings: Windows scripts CRLF, shell scripts LF.
+*.cmd text eol=crlf
+*.vbs text eol=crlf
+scripts/windows/INSTALL.txt text eol=crlf
+*.sh text eol=lf
+.github/workflows/*.yml text eol=lf

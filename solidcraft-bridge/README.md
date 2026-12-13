@@ -17,10 +17,12 @@ saved design to ChipCAM.
 - **ChipCAM side:** run chipcam --watch (it looks at the handoff folder twice a second, loads the
   design, and opens a browser tab only if none is already open).
 
+The plugin is WebAssembly, so one build works on Windows, macOS and Linux. The handoff folder is the `handoff` folder inside ChipCAM's data folder (`chipcam paths` prints it).
+
 Build: ./build.sh (needs Rust wasm32-unknown-unknown and wasm-tools) gives chipcam.zip.
 
 Install:
 
     solidcraft-cli plugin.install '{"path":"chipcam.zip","dry_run":true}'
     solidcraft-cli --keep-plugin-approvals exec plugin.install '{"path":"chipcam.zip","approval":"..","archive":"..",
-      "approve":{"command_groups":["doc","file"],"folders":[{"name":"handoff","path":"<LOCALAPPDATA>/ChipCAM/handoff","read":true,"write":true}]}}'
+      "approve":{"command_groups":["doc","file"],"folders":[{"name":"handoff","path":"<ChipCAM data folder>/handoff","read":true,"write":true}]}}'

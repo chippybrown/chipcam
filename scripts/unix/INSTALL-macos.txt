@@ -1,0 +1,67 @@
+ChipCAM for macOS
+=================
+
+ChipCAM is a CAM companion for SolidCraft. It runs on your computer and opens in your
+web browser at http://127.0.0.1:7842. It reads your SolidCraft designs through
+solidcraft-cli, which comes with SolidCraft.
+
+Install
+1. Unzip ChipCAM-macos.zip.
+2. This download is not signed or notarized by Apple, so macOS blocks it the first time.
+   Either clear the block from Terminal, in the unzipped folder:
+       xattr -dr com.apple.quarantine .
+   or right-click chipcam, choose Open, then Open again in the dialog (or allow it under
+   System Settings > Privacy & Security > Open Anyway).
+3. In Terminal, in the unzipped folder, run:
+       ./install.sh
+
+install.sh copies (nothing outside your home folder, no sudo):
+- chipcam into ~/Library/Application Support/ChipCAM
+  (an existing copy is kept as chipcam.prev)
+- chipcam-tools-starter.json, a sample library, into the same folder
+- a link named chipcam into ~/.local/bin, so you can type "chipcam"   (--no-launcher skips it)
+- the SolidCraft plugin into ~/Library/Application Support/SolidCraft/plugins/chipcam   (--no-plugin skips it)
+Add --autostart to start "chipcam --watch" at login.
+
+Your own tool library, chipcam-tools.json in that folder, is never replaced or created by the
+installer. With no library, ChipCAM starts on the built-in starter library; use Import in the
+Tool Library to load yours.
+
+Run it
+    chipcam "My Design.sc"      open one design (a browser tab opens)
+    chipcam --watch             wait for SolidCraft's ChipCAM button
+    chipcam paths               show where ChipCAM keeps its files and finds solidcraft-cli
+
+ChipCAM finds solidcraft-cli by: --cli PATH, the SOLIDCRAFT_CLI variable, your PATH, then
+/Applications/SolidCraft.app/Contents/MacOS/solidcraft-cli (also in ~/Applications).
+If it is somewhere else, set SOLIDCRAFT_CLI to its full path.
+
+Getting the SolidCraft plugin
+- install.sh puts the plugin in ~/Library/Application Support/SolidCraft/plugins/chipcam.
+  By hand: copy the plugin/chipcam folder into SolidCraft's plugins folder.
+- Approve its permissions: in SolidCraft open Preferences > Plugins, choose Install plugin...,
+  pick chipcam-plugin.zip from this download, set the folder named "handoff" to
+  ~/Library/Application Support/ChipCAM/handoff, and confirm. (Use the full path, for example the one install.sh prints.)
+  A plugin copied in by install.sh or by hand is not approved yet, and a replaced plugin needs
+  approval again. It asks to read the design's path and unsaved state, to save a copy of the design,
+  and to read and write the handoff folder. It gets no network access and does not change your
+  design's file.
+- Restart SolidCraft fully.
+- The ChipCAM button is on the Manage tab of the ribbon. It sends the open design, including
+  unsaved changes, to ChipCAM, which must be running ("chipcam --watch").
+
+Troubleshooting
+- No ChipCAM button: check plugins/chipcam/plugin.json exists in SolidCraft's plugins folder,
+  restart SolidCraft fully, and check ChipCAM is listed and switched on in Preferences > Plugins.
+- Button does nothing, or a permission error: approve the plugin again as above.
+- http://127.0.0.1:7842 doesn't open: start "chipcam --watch". If something else uses port 7842,
+  stop it, or run chipcam with --port.
+- "solidcraft-cli not found": see above; "chipcam paths" shows what ChipCAM looked at.
+- "chipcam can't be opened" or "cannot verify the developer": the macOS block from the install
+  step. Run xattr -dr com.apple.quarantine on the file, or right-click > Open.
+- This Mac build has been built automatically but not yet tested on real Mac hardware. Please report
+  problems at https://github.com/chippybrown/chipcam/issues.
+
+Upgrade
+Download the latest ChipCAM-macos.zip, unpack it and run install.sh again. If the plugin changed,
+approve it again as above. Your tool library and job files stay as they are.

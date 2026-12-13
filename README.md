@@ -1,8 +1,8 @@
 # ChipCAM for SolidCraft
 
-**[Download the latest version (ChipCAM-windows.zip)](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-windows.zip)** · [All releases](https://github.com/chippybrown/chipcam/releases)
+**Download the latest version:** [Windows](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-windows.zip) · [macOS](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-macos.zip) · [Linux](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-linux-x86_64.tar.gz) · [All releases](https://github.com/chippybrown/chipcam/releases)
 
-Windows: unzip it, close SolidCraft and run `install.cmd`. See INSTALL.txt inside the zip.
+Runs on Windows, macOS and Linux. Downloads and install steps for each are under [Platforms](#platforms).
 
 
 Open-source CAM companion for [SolidCraft](https://solidcraft.app) CAD. You draw the furniture in SolidCraft. ChipCAM pulls the parts apart, nests them on plywood sheets and writes the toolpaths. Then you watch the cut in 3D before the router ever moves.
@@ -16,6 +16,41 @@ Your SolidCraft design is never changed. ChipCAM reads the `.sc` file through `s
 ![Cut simulation](docs/screenshots/03-simulation.png)
 ![Tool library, Tools tab](docs/screenshots/04-tool-library.png)
 ![Tool library, Rules tab](docs/screenshots/05-tool-rules.png)
+
+## Platforms
+
+ChipCAM runs on Windows, macOS and Linux, wherever SolidCraft runs. SolidCraft is released for all three ([its downloads](https://github.com/tangency-labs/solidcraft/blob/main/docs/downloads.md)), and so is `solidcraft-cli`, which ChipCAM uses to read your designs. The SolidCraft plugin is WebAssembly, so the same plugin works everywhere.
+
+| System | Download (always the newest release) | Install |
+| --- | --- | --- |
+| Windows (x86-64) | [ChipCAM-windows.zip](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-windows.zip) | Close SolidCraft, unzip, run `install.cmd` |
+| macOS (Apple silicon and Intel, one universal build) | [ChipCAM-macos.zip](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-macos.zip) | Unzip, clear the quarantine flag (below), run `./install.sh` |
+| Linux (x86-64, built on Ubuntu 22.04, so glibc 2.35 or newer) | [ChipCAM-linux-x86_64.tar.gz](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-linux-x86_64.tar.gz) | `tar xzf ChipCAM-linux-x86_64.tar.gz`, then `./install.sh` in the new folder |
+
+The SolidCraft plugin is also available on its own: [chipcam-plugin.zip](https://github.com/chippybrown/chipcam/releases/latest/download/chipcam-plugin.zip). Every download has the same name in every release, so these links always give the newest one. Checksums are in `SHA256SUMS.txt` on the [release page](https://github.com/chippybrown/chipcam/releases/latest).
+
+**macOS: the build is not signed, and it has not been tested on real Mac hardware yet.** GitHub builds it, and checks that it starts, but nobody has run it on a Mac. macOS blocks unsigned downloads the first time. Clear the block once, in the unzipped folder:
+
+```sh
+xattr -dr com.apple.quarantine .
+./install.sh
+```
+
+Or right-click `chipcam` in Finder, choose **Open**, then **Open** again; or allow it under **System Settings > Privacy & Security > Open Anyway**. If something doesn't work, please [open an issue](https://github.com/chippybrown/chipcam/issues).
+
+`install.sh` (Linux and macOS) installs into your home folder and needs no sudo. It copies `chipcam` into ChipCAM's data folder, links it as `chipcam` in `~/.local/bin`, and copies the SolidCraft plugin into SolidCraft's plugins folder. It never replaces your tool library. Options: `--no-plugin`, `--no-launcher`, `--autostart` (start the SolidCraft watcher at login), `--plugins-dir DIR`. Run `chipcam paths` at any time to see where ChipCAM keeps its files and which `solidcraft-cli` it found.
+
+Where things are:
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| ChipCAM data folder (your tool library, `handoff/`) | `%LOCALAPPDATA%\ChipCAM` | `~/Library/Application Support/ChipCAM` | `$XDG_DATA_HOME/ChipCAM`, or `~/.local/share/ChipCAM` |
+| SolidCraft plugins folder | `%LOCALAPPDATA%\SolidCraft\plugins` | `~/Library/Application Support/SolidCraft/plugins` | `$XDG_DATA_HOME/solidcraft/plugins`, or `~/.local/share/solidcraft/plugins` |
+| `solidcraft-cli` (searched after `PATH`) | `C:\Program Files\SolidCraft`, `%LOCALAPPDATA%\Programs\SolidCraft` | `/Applications/SolidCraft.app/Contents/MacOS/` (also `~/Applications`), `/usr/local/bin`, `/opt/homebrew/bin` | `/usr/bin` (.deb and .rpm), `/usr/local/bin`, `~/.local/bin`, `/opt/solidcraft/bin` |
+
+The SolidCraft folders are from [SolidCraft's documentation](https://docs.solidcraft.io/guide/troubleshooting.html). If your `solidcraft-cli` is somewhere else (an AppImage, Flatpak or Snap install, for example, doesn't put one on your `PATH`), set the `SOLIDCRAFT_CLI` environment variable to its full path, or start ChipCAM with `--cli PATH`. The plugin's `handoff` folder is the `handoff` folder inside ChipCAM's data folder, whichever system you are on; the next section shows how to set it.
+
+Other systems (Linux on ARM, Windows on ARM) have no download yet; [build from source](#build-and-run). It's plain Rust with no system libraries.
 
 ## What v1 does (2.5D sheet goods)
 
@@ -57,11 +92,11 @@ docs/               architecture.md, cam-json.md
 
 The plugin adds a **ChipCAM** button to SolidCraft. Clicking it sends the open design, including changes you haven't saved, to ChipCAM. Your design's own file is not saved or changed.
 
-1. **Install.** `install.cmd` in `ChipCAM-windows.zip` copies the plugin into `%LOCALAPPDATA%\SolidCraft\plugins\chipcam`. To do it by hand, close SolidCraft and copy the `plugin\chipcam` folder from the unzipped download into `%LOCALAPPDATA%\SolidCraft\plugins\`, so that folder holds `plugin.json`, `chipcam.wasm` and `icons`.
+1. **Install.** `install.cmd` in `ChipCAM-windows.zip` copies the plugin into `%LOCALAPPDATA%\SolidCraft\plugins\chipcam`. On macOS and Linux, `install.sh` does the same into SolidCraft's plugins folder (see [Platforms](#platforms)). To do it by hand, close SolidCraft and copy the `plugin\chipcam` folder from the unzipped download into `%LOCALAPPDATA%\SolidCraft\plugins\`, so that folder holds `plugin.json`, `chipcam.wasm` and `icons`.
 2. **Approve its permissions.** SolidCraft only lets a plugin use the permissions you approved when it was installed through SolidCraft. A plugin copied in by `install.cmd` or by hand has no approval yet, and a plugin that was replaced by a newer copy needs approval again. To approve it:
    1. In SolidCraft, open **Preferences > Plugins** and choose **Install plugin…**.
    2. Pick `chipcam-plugin.zip` from the unzipped download.
-   3. On the confirmation screen, check the permissions and set the folder named `handoff` to `%LOCALAPPDATA%\ChipCAM\handoff` (create that folder if it isn't there), then confirm.
+   3. On the confirmation screen, check the permissions and set the folder named `handoff` to `%LOCALAPPDATA%\ChipCAM\handoff` on Windows, `~/Library/Application Support/ChipCAM/handoff` on macOS or `~/.local/share/ChipCAM/handoff` on Linux (use the full path; create that folder if it isn't there; `install.sh` prints it), then confirm.
 
    The plugin asks for:
    - **Design information** (the `doc` command group): to read the open design's file path and whether it has unsaved changes.
@@ -79,6 +114,8 @@ The plugin adds a **ChipCAM** button to SolidCraft. Clicking it sends the open d
 - **ChipCAM isn't running, or http://127.0.0.1:7842 doesn't open.** ChipCAM's watcher starts at sign-in. Start it by double-clicking `ChipCAM-Watcher.vbs` in `%LOCALAPPDATA%\ChipCAM`, or run `Launch-ChipCAM.cmd` there. If something else is using port 7842, close it and start ChipCAM again.
 
 ## How to upgrade
+
+On macOS or Linux, download the newest build from [Platforms](#platforms), unpack it and run `./install.sh` again. On Windows:
 
 1. Download the latest [ChipCAM-windows.zip](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-windows.zip). The file name is the same in every release, so this link always gives the newest one.
 2. Close SolidCraft and unzip it.
@@ -101,9 +138,9 @@ target/release/chipcam "My Cabinet.sc"
 target/release/chipcam export "My Cabinet.sc" --out nc/
 ```
 
-On Windows, `cargo build --release` makes `target\release\chipcam.exe`. The SolidCraft plugin is built with `solidcraft-bridge/build.sh` (needs the `wasm32-unknown-unknown` target and `wasm-tools`).
+On Windows, `cargo build --release` makes `target\release\chipcam.exe`. Linux and macOS need nothing extra. The SolidCraft plugin is built with `solidcraft-bridge/build.sh` (needs the `wasm32-unknown-unknown` target and `wasm-tools`).
 
-How `solidcraft-cli` is found, in order: `--cli`, then `SOLIDCRAFT_CLI`, then `PATH`, then the usual SolidCraft install folders on Windows.
+How `solidcraft-cli` is found, in order: `--cli`, then `SOLIDCRAFT_CLI`, then `PATH`, then the usual SolidCraft install folders for your system (see [Platforms](#platforms)). `chipcam paths` shows the result.
 
 ## Automatic tool selection
 
@@ -113,7 +150,7 @@ Rules are saved with the job, in the `<design>.cam.json` file next to the design
 
 ## Tool libraries
 
-ChipCAM uses one tool library, `chipcam-tools.json`, kept in ChipCAM's own data folder: `%LOCALAPPDATA%\ChipCAM\` on Windows, or `~/.local/share/chipcam/` on Linux. Nothing in the repository is anyone's personal library.
+ChipCAM uses one tool library, `chipcam-tools.json`, kept in ChipCAM's own data folder: `%LOCALAPPDATA%\ChipCAM\` on Windows, `~/Library/Application Support/ChipCAM/` on macOS, or `~/.local/share/ChipCAM/` on Linux. Nothing in the repository is anyone's personal library.
 
 - **Fresh install, no library**: ChipCAM starts on a small built-in starter library of common router bits in inches and mm (1/2", 1/4", 1/8" and 6 mm flat end mills, 3 mm flat, 1/4" and 6 mm ball noses, 60° and 90° V-bits). The Tool Library shows a note that this is the starter, with an **Import tool library** link. The starter is only used in memory; it is written to your own `chipcam-tools.json` the first time you save an edit or import.
 - **Where the library is found**, in order: `--tools PATH`, then the `CHIPCAM_TOOLS` environment variable, then ChipCAM's own `chipcam-tools.json`, then `chipcam-tools.json` next to the design. If none is found, the starter is used.

@@ -232,7 +232,7 @@ impl App {
     fn import_from(&mut self, source: &Path, design: &Path) -> Result<(), String> {
         let path = plain_path(std::fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf()));
         let design = plain_path(std::fs::canonicalize(design).unwrap_or_else(|_| design.to_path_buf()));
-        let cli = import::find_cli(self.cli.as_deref()).ok_or("solidcraft-cli not found: pass --cli PATH or set SOLIDCRAFT_CLI")?;
+        let cli = import::find_cli(self.cli.as_deref()).ok_or("solidcraft-cli not found: pass --cli PATH, set SOLIDCRAFT_CLI or put it on PATH (run chipcam paths to see where ChipCAM looks)")?;
         if path != design {
             self.note(format!("importing {} (read-only) with {}", path.display(), cli.display()));
         }
@@ -340,18 +340,9 @@ fn plain_path(p: PathBuf) -> PathBuf {
     }
 }
 
-/// Where "ChipCAM" leaves its request: %LOCALAPPDATA%\ChipCAM\handoff (Windows).
+/// Where "ChipCAM" in SolidCraft leaves its request: the handoff folder inside ChipCAM's data folder.
 fn default_handoff_dir() -> PathBuf {
-    let base = if cfg!(windows) {
-        std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir()).join("ChipCAM")
-    } else {
-        std::env::var("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|_| std::env::var("HOME").map(|h| Path::new(&h).join(".local").join("share")))
-            .unwrap_or_else(|_| std::env::temp_dir())
-            .join("chipcam")
-    };
-    base.join("handoff")
+    chipcam_core::platform::handoff_dir()
 }
 
 const REQUEST_FILE: &str = "chipcam.json";
@@ -476,6 +467,19 @@ fn main() {
                     println!("{}", serde_json::to_string_pretty(&json!({"files": files, "sheets": summary, "warnings": app.solve.warnings, "skipped": app.skipped})).unwrap_or_default());
                 }
                 Err(e) => die(&e),
+            }
+        }
+        Some("paths") => {
+            use chipcam_core::platform as pf;
+            let cli = import::find_cli(app.cli.as_deref());
+            println!("ChipCAM {VERSION}");
+            println!("data folder:          {}", pf::data_dir().display());
+            println!("tool library:         {}", tool_library::own_library_path().display());
+            println!("handoff folder:       {}", pf::handoff_dir().display());
+            println!("SolidCraft plugins:   {}", pf::solidcraft_plugins_dir().display());
+            match cli {
+                Some(c) => println!("solidcraft-cli:       {}", c.display()),
+                None => println!("solidcraft-cli:       not found (put it on PATH or set SOLIDCRAFT_CLI)"),
             }
         }
         Some("capture") => {
