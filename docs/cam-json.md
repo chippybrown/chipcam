@@ -13,9 +13,12 @@ This is the companion file next to the `.sc`. ChipCAM is the only thing that wri
   },
   "rules": { "pocket_tools": [2, 3], "profile_tool": 2, "tabs": 4, "tab_length": 10, "spoilboard": 0.25,
              "ramp_deg": 3, "finish": 0.3, "rest_min_width": 1.5 },
-  "machine": { "dialect": "masso", "safe_z": 6, "plunge_gap": 2, "spindle_wait": 4.5, "atc": true },
+  "machine": { "post": "masso", "safe_z": 6, "plunge_gap": 2, "spindle_delay_s": 4.5, "return_home": true,
+               "park": false, "pause_after_tool_change": false, "dust": false, "coolant": "off", "comments": true, "compact": false },
   "feeds": { "2": { "rpm": 18000, "feed": 3800, "plunge": 1500, "pocket_step": 3, "profile_step": 5 } }
 }
 ```
+
+`machine.post` picks the post processor (`masso`, `linuxcnc`, `mach`, `grbl`, `fanuc`, or a custom post): a file without one means Masso. The other `machine` keys are the post options. See [post-processors.md](post-processors.md).
 
 Parts are matched by body name. If you rename a body in SolidCraft, that part gets a fresh auto-nest placement. All lengths are in mm.

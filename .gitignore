@@ -8,3 +8,6 @@ __pycache__/
 *.zip
 *.wasm
 *.bak
+# Golden G-code files are tests, not output
+!vendor/chipcam-engine/tests/data/gcode/*.nc
+!crates/cam-core/tests/golden/*.nc

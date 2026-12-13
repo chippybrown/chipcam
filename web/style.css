@@ -166,3 +166,14 @@ dialog.toolmgr { resize: both; min-width: 520px; min-height: 320px; }
 .tm-pockets { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .tm-help { background: #1d2633; border-left: 3px solid #4c8bf5; padding: 8px 10px; margin: 0 0 10px; }
 .tm-rules .kv { grid-template-columns: 300px minmax(0, 1fr); max-width: 900px; }
+/* Post picker and options */
+#topbar { position: relative; }
+#post-box select { max-width: 190px; }
+#post-panel { position: absolute; top: 100%; left: 12px; z-index: 40; width: 360px; max-height: calc(100vh - 80px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; box-shadow: 0 10px 30px #0009; }
+#post-panel h4 { margin: 0 0 4px; font-size: 14px; }
+#post-panel .opt { display: flex; align-items: center; gap: 6px; margin: 7px 0 2px; }
+#post-panel .sub { margin: 2px 0 0 24px; color: var(--muted); }
+#post-panel .sub.off { opacity: .5; }
+#post-panel .sub input[type=number], #post-panel .opt input[type=number] { width: 64px; }
+#post-panel code { background: #0d1014; padding: 0 3px; border-radius: 3px; word-break: break-all; }
+.badge.warn { font-size: 10.5px; color: #111; background: var(--warn); border-radius: 8px; padding: 1px 6px; vertical-align: middle; }

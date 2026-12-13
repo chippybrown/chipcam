@@ -111,9 +111,25 @@ pub fn parse(text: &str, home_z: f64) -> Program {
     for (ln, raw) in text.lines().enumerate() {
         let line = raw.trim();
         // Operation names: "( -- S1 Cut Outlines -- )".
-        if let Some(inner) = line.strip_prefix("( -- ").and_then(|s| s.strip_suffix(" -- )")) {
+        let marker = line.strip_prefix("( -- ").and_then(|s| s.strip_suffix(" -- )")).or_else(|| line.strip_prefix("; -- ").and_then(|s| s.strip_suffix(" --")));
+        if let Some(inner) = marker {
             p.ops.push(inner.trim().to_string());
             op = p.ops.len() - 1;
+            continue;
+        }
+        // "( ==== tool 3: name ==== )": the tool of a program that changes it by hand (M0), or the
+        // one an M6 is about to load.
+        let heading = line.strip_prefix("( ====").or_else(|| line.strip_prefix("; ===="));
+        if let Some(rest) = heading.map(str::trim_start).and_then(|r| r.strip_prefix("tool ")) {
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if rest[digits.len()..].starts_with(':') {
+                if let Ok(t) = digits.parse::<u32>() {
+                    tool = t;
+                    if !p.tools.contains(&tool) {
+                        p.tools.push(tool);
+                    }
+                }
+            }
             continue;
         }
         let mut code = String::new();
@@ -181,9 +197,12 @@ pub fn parse(text: &str, home_z: f64) -> Program {
         let to = [x.map_or(pos[0], |v| v * scale), y.map_or(pos[1], |v| v * scale), z.map_or(pos[2], |v| v * scale)];
         match modal {
             2 | 3 => {
-                let (i, j) = (get('I').unwrap_or(0.0) * scale, get('J').unwrap_or(0.0) * scale);
-                let c = [pos[0] + i, pos[1] + j];
-                let r = (i * i + j * j).sqrt();
+                // The centre by its offsets (I J), or from the radius (R).
+                let c = match (get('I').or(get('J')), get('R')) {
+                    (None, Some(r)) => chipcam_engine::ops::arc_centre([pos[0], pos[1]], [to[0], to[1]], r * scale, modal == 3).unwrap_or([pos[0], pos[1]]),
+                    _ => [pos[0] + get('I').unwrap_or(0.0) * scale, pos[1] + get('J').unwrap_or(0.0) * scale],
+                };
+                let r = ((pos[0] - c[0]).powi(2) + (pos[1] - c[1]).powi(2)).sqrt();
                 let a0 = (pos[1] - c[1]).atan2(pos[0] - c[0]);
                 let mut a1 = (to[1] - c[1]).atan2(to[0] - c[0]);
                 let tau = std::f64::consts::TAU;
@@ -221,6 +240,21 @@ pub fn parse(text: &str, home_z: f64) -> Program {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn radius_arcs_and_hand_changed_tools_are_read() {
+        // A quarter circle anticlockwise from (30,10) to (40,20): R10 is the minor arc, R-10 the major one.
+        let g = "; -- Pocket --\n( ==== tool 4: 6 mm end mill ==== )\nM0\nG0 X30 Y10\nG1 Z-2 F900\nG3 X40 Y20 R10 F1000\n";
+        let p = parse(g, 25.0);
+        assert_eq!(p.tools, vec![4]);
+        assert_eq!(p.ops, vec!["setup", "Pocket"]);
+        let arc: Vec<_> = p.moves.iter().filter(|m| m.kind == CUT).collect();
+        assert!(arc.iter().all(|m| m.b[0] >= 30.0 - 1e-9 && m.b[1] <= 20.0 + 1e-9), "{arc:?}");
+        let end = arc.last().unwrap().b;
+        assert!((end[0] - 40.0).abs() < 1e-9 && (end[1] - 20.0).abs() < 1e-9);
+        let major = parse("G0 X30 Y10\nG3 X40 Y20 R-10 F1000\n", 25.0);
+        assert!(major.moves.iter().any(|m| m.b[0] > 49.0), "a major arc is three quarters of the circle about (40,10)");
+    }
+
     #[test]
     fn moves_are_typed() {
         let g = "( -- Pocket -- )\nT3 M6\nG0 Z6\nG0 X10 Y10\nG1 Z0 F900\nG1 X20 Y10 Z-2 F2200\nG1 X30 Y10\nG3 X40 Y20 I0 J10\nG1 Z-4\nG1 Z0\nG0 Z6\n";

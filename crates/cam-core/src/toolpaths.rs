@@ -4,6 +4,7 @@
 //! program is then read back into typed moves for the viewer and simulator.
 
 use crate::gcode;
+use crate::post::{self, PostDef};
 use crate::geom::{bbox, inscribed_diameter, regions};
 use crate::rest::rest_regions;
 use crate::parts::PartGeom;
@@ -11,7 +12,7 @@ use crate::project::{place_xy, placed_size, CamFile, Placement};
 use chipcam_engine::estimate::{self, duration_text};
 use chipcam_engine::library::Library;
 use chipcam_engine::ops::{self, Direction, Operation, PocketParams, PocketStyle, ProfileParams, Side, TabShape, Tool, ToolKind};
-use chipcam_engine::setup::{self, Dialect, JobSetup, MachineSetup, Post, Setup, SpindleStart, ToolChange, Units};
+use chipcam_engine::setup::{self, JobSetup, MachineSetup, OpNotes, PassNote, Post, Readable, Setup, SpindleStart};
 use chipcam_engine::{Region, P2};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -156,14 +157,129 @@ impl PlacedPart<'_> {
     }
 }
 
+/// For each line of `view` (1-based line minus 1), the line of `written` it is or comes next to, when
+/// `written` is `view` without its comment lines. `None` when they don't match that way.
+fn line_map(view: &str, written: &str) -> Option<Vec<usize>> {
+    let is_comment = |l: &str| {
+        let l = l.trim();
+        l.is_empty() || l.starts_with('(') || l.starts_with(';')
+    };
+    let code: Vec<usize> = written.lines().enumerate().filter(|(_, l)| !is_comment(l)).map(|(i, _)| i + 1).collect();
+    let mut k = 0;
+    let mut map = vec![];
+    for l in view.lines() {
+        if !is_comment(l) {
+            k += 1;
+        }
+        map.push(code.get(if is_comment(l) { k } else { k - 1 }).copied().unwrap_or(written.lines().count().max(1)));
+    }
+    (view.lines().filter(|l| !is_comment(l)).count() == code.len()).then_some(map)
+}
+
+/// The distance from `q` to a part's rectangle (0 inside it).
+fn rect_distance(q: [f64; 2], r: (P2, P2)) -> f64 {
+    let dx = (r.0[0] - q[0]).max(0.0).max(q[0] - r.1[0]);
+    let dy = (r.0[1] - q[1]).max(0.0).max(q[1] - r.1[1]);
+    dx.hypot(dy)
+}
+
+/// What the human-readable program says: the header, the operations and the part each pass cuts,
+/// and the footer.
+#[allow(clippy::too_many_arguments)]
+fn readable(cam: &CamFile, def: &PostDef, date: &str, sheet: (usize, usize), title: &str, ops: &[Operation], summaries: &[OpSummary], placed: &[PlacedPart], est: &str) -> Readable {
+    let inch = def.units == chipcam_engine::setup::Units::Inch;
+    let len = |mm: f64| if inch { format!("{:.3} in", mm / 25.4) } else { format!("{} mm", fmt_mm(mm)) };
+    let (si, n) = sheet;
+    let thickness = cam.sheets.get(si).map_or(0.0, |s| s.thickness);
+    let mut tools: Vec<String> = vec![];
+    for o in ops {
+        let label = match o.tool.number {
+            Some(num) => format!("T{num}: {} {}", len(o.tool.diameter), o.tool.name()),
+            None => format!("{} {}", len(o.tool.diameter), o.tool.name()),
+        };
+        if !tools.contains(&label) {
+            tools.push(label);
+        }
+    }
+    let mut header = vec![
+        format!("JOB: {title}"),
+        format!("Sheet {} of {}", si + 1, n),
+        format!("Generated {date} by ChipCAM {}", env!("CARGO_PKG_VERSION")),
+        format!("Post: {}", def.name),
+        format!("Units: {}", if inch { "inches" } else { "millimetres" }),
+        format!("Sheet size: {} x {} x {}", len(cam.sheet.width), len(cam.sheet.length), len(thickness)),
+        format!("Material: {}", cam.rules.material),
+        format!("Parts on this sheet: {}", placed.len()),
+        format!("Estimated cut time: {est}"),
+        "Tools:".to_string(),
+    ];
+    header.extend(tools.iter().map(|t| format!("- {t}")));
+    let mut notes = vec![];
+    for o in ops {
+        let Some(s) = summaries.iter().find(|s| s.name == o.name) else { continue };
+        let kind = match s.kind.as_str() {
+            "profile" => "Profile (cut-out)".to_string(),
+            "pocket" => "Pocket".to_string(),
+            other => other.to_string(),
+        };
+        let mut depth = format!("Depth {}, {} passes", len(s.depth), s.passes);
+        if s.kind == "profile" {
+            depth.push_str(&format!(", {} tabs per part", cam.rules.tabs));
+        }
+        let lines = vec![format!("OPERATION: {kind} with T{} {}", s.tool, s.tool_name), depth, format!("Parts: {}", s.parts.len())];
+        let passes = o
+            .passes
+            .iter()
+            .map(|p| {
+                let at = p.start()?;
+                let (i, _) = placed.iter().enumerate().map(|(i, pp)| (i, rect_distance([at[0], at[1]], pp.rect()))).min_by(|a, b| a.1.total_cmp(&b.1))?;
+                Some(PassNote { part: placed[i].g.name.clone(), text: format!("Part {} of {}: {}", i + 1, placed.len(), placed[i].g.name) })
+            })
+            .collect();
+        notes.push(OpNotes { op: o.name.clone(), lines, passes });
+    }
+    let footer = vec![
+        format!("END OF {title}"),
+        format!("{} parts, estimated {est}", placed.len()),
+        format!("Post: {}", def.name),
+    ];
+    Readable { header, footer, ops: notes }
+}
+
 fn fmt_mm(v: f64) -> String {
     let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// Everything for every sheet.
+/// How a solve writes its programs.
+#[derive(Clone, Debug)]
+pub struct SolveOptions {
+    pub post: PostDef,
+    /// The date in the readable header, `2026-12-13`.
+    pub date: String,
+}
+
+/// Everything for every sheet, written for the post the job names (a built-in one: a custom post
+/// file needs [`solve_with`] and the design's folder to be found).
 pub fn solve(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, design_name: &str) -> Solve {
+    let (def, why) = match post::resolve(&cam.machine.post, None) {
+        Ok(d) => (d, None),
+        Err(e) => (post::builtin(post::DEFAULT).expect("the default post exists"), Some(format!("{e}: using Masso"))),
+    };
+    let mut out = solve_with(parts, cam, lib, design_name, &SolveOptions { post: def, date: post::today() });
+    if let Some(w) = why {
+        out.warnings.insert(0, w);
+    }
+    out
+}
+
+/// [`solve`] with the post already resolved.
+pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, design_name: &str, opts: &SolveOptions) -> Solve {
+    let def = &opts.post;
     let mut out = Solve { tools: tool_infos(cam, lib), ..Solve::default() };
+    if !def.tested {
+        out.warnings.push(format!("The {} post has not been tested on a real machine: check its G-code (a simulator or an air cut) before cutting", def.name));
+    }
     let mut pocket_tools: Vec<(u32, Tool)> = cam.rules.pocket_tools.iter().filter_map(|&n| tool(n, cam, lib).map(|(t, _)| (n, t))).filter(|(_, t)| t.kind == ToolKind::EndMill).collect();
     pocket_tools.sort_by(|a, b| b.1.diameter.total_cmp(&a.1.diameter));
     let Some((profile_tool, _)) = tool(cam.rules.profile_tool, cam, lib) else {
@@ -301,26 +417,49 @@ pub fn solve(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, design_na
             safe_z: m.safe_z,
             plunge_gap: Some(m.plunge_gap),
             return_home: m.return_home,
-            units: Units::Mm,
-            tool_change: ToolChange::M6,
+            units: def.units,
+            tool_change: def.tool_change,
             spindle_delay_s: m.spindle_delay_s,
             spindle_start: Some(if m.spindle_delay_s > 0.0 { SpindleStart::Wait } else { SpindleStart::None }),
-            dialect: Dialect::Masso,
+            dialect: def.dialect,
+            coolant: m.coolant,
             ..MachineSetup::default()
         };
         let su = Setup { job: Some(job), machine: Some(machine), material_name: Some(cam.rules.material.clone()), machine_name: Some(m.name.clone()), ..Setup::default() };
         setup::place(&mut ops, &job);
         let mut notes: Vec<String> = setup::check_against(&ops, &job);
         notes.extend(setup::check_tools(&ops));
-        let post = Post::from_setup(&su, m.safe_z);
+        let mut post = Post::from_setup(&su, m.safe_z);
+        let post_warnings = post::apply(def, m, &mut post);
+        warnings.extend(post_warnings);
         let title = format!("{} Sheet {} {}mm", design_name, si + 1, fmt_mm(sheet.thickness));
         let first = ops::job_gcode_notes(&ops, &title, &post, None, &notes);
         let est = estimate::estimate(&first, &post.syntax, estimate::RAPID);
         let mut notes2 = notes.clone();
-        notes2.push(format!("ChipCAM: {} on {} x {} mm, {} parts", title, fmt_mm(cam.sheet.width), fmt_mm(cam.sheet.length), placed.len()));
-        notes2.push(format!("Estimated {} cut time", duration_text(est.seconds)));
-        let program = if ops.is_empty() { String::new() } else { ops::job_gcode_notes(&ops, &title, &post, None, &notes2) };
-        let parsed = gcode::parse(&program, m.safe_z + 20.0);
+        if m.compact {
+            notes2.push(format!("ChipCAM: {} on {} x {} mm, {} parts", title, fmt_mm(cam.sheet.width), fmt_mm(cam.sheet.length), placed.len()));
+            notes2.push(format!("Estimated {} cut time", duration_text(est.seconds)));
+        } else {
+            post.readable = Some(readable(cam, def, &opts.date, (si, cam.sheets.len()), &title, &ops, &summaries, &placed, &duration_text(est.seconds)));
+        }
+        if !def.tested {
+            notes2.push(format!("WARNING: the {} post has not been tested on a real machine: check this program before cutting", def.name));
+        }
+        let write = |p: &Post| if ops.is_empty() { String::new() } else { ops::job_gcode_notes(&ops, &title, p, None, &notes2) };
+        let program = write(&post);
+        // The viewer reads the program with its comments (operation names, tools); with comments
+        // off its line numbers are carried over to the program that is written.
+        let (mut parsed, program_lines) = if post.comments || program.is_empty() {
+            (gcode::parse(&program, m.safe_z + 20.0), None)
+        } else {
+            let view = write(&Post { comments: true, ..post.clone() });
+            (gcode::parse(&view, m.safe_z + 20.0), Some(line_map(&view, &program)))
+        };
+        if let Some(map) = program_lines.flatten() {
+            for mv in &mut parsed.moves {
+                mv.line = map.get(mv.line - 1).copied().unwrap_or(mv.line);
+            }
+        }
         // Tabs: cut moves of a cut-out held at the tab top.
         let mut tabs = vec![];
         let (z_bottom, z_top) = (-depth, -depth + tab_t);
@@ -342,7 +481,7 @@ pub fn solve(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, design_na
             length: cam.sheet.length,
             parts: placed.iter().map(|p| p.g.name.clone()).collect(),
             ops: summaries,
-            file_name: format!("{} Sheet {} ({}mm) Masso.nc", design_name, si + 1, fmt_mm(sheet.thickness)),
+            file_name: format!("{} Sheet {} ({}mm) {}.{}", design_name, si + 1, fmt_mm(sheet.thickness), def.label, def.extension()),
             gcode_lines: program.lines().count(),
             gcode: program,
             seconds: parsed.seconds(),

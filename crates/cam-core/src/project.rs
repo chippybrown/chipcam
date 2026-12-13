@@ -3,6 +3,7 @@
 //! stays pure CAD; re-importing a changed design keeps every part's placement by its name.
 
 use crate::parts::{AutoNest, PartGeom};
+use chipcam_engine::setup::Coolant;
 use chipcam_engine::P2;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -105,10 +106,51 @@ pub struct Machine {
     pub plunge_gap: f64,
     pub spindle_delay_s: f64,
     pub return_home: bool,
+    /// The post processor: `masso` (the default), `linuxcnc`, `mach`, `grbl`, `fanuc`, or the name or path of a
+    /// custom post file. Jobs saved before posts were selectable have none: Masso.
+    #[serde(alias = "dialect")]
+    pub post: String,
+    /// Park the tool at `park_x`, `park_y` (machine mm) at safe Z when done.
+    pub park: bool,
+    pub park_x: f64,
+    pub park_y: f64,
+    /// Stop after each automatic tool change to check the tool.
+    pub pause_after_tool_change: bool,
+    /// Dust collector or vacuum on and off, with the post's default codes or these (`M64 P1`).
+    pub dust: bool,
+    pub dust_on: String,
+    pub dust_off: String,
+    pub coolant: Coolant,
+    /// Number the lines (N10, N20 ...). Missing: as the post does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_numbers: Option<bool>,
+    /// Write comments in the G-code. Off: code only.
+    pub comments: bool,
+    /// Compact output: only the plain operation comments, for very large files. Off (the default):
+    /// the G-code has a header, tool lists and comments for each part and operation.
+    pub compact: bool,
 }
 impl Default for Machine {
     fn default() -> Self {
-        Machine { name: "Masso".into(), safe_z: 6.0, plunge_gap: 2.0, spindle_delay_s: 4.5, return_home: true }
+        Machine {
+            name: "Masso".into(),
+            safe_z: 6.0,
+            plunge_gap: 2.0,
+            spindle_delay_s: 4.5,
+            return_home: true,
+            post: crate::post::DEFAULT.into(),
+            park: false,
+            park_x: 0.0,
+            park_y: 0.0,
+            pause_after_tool_change: false,
+            dust: false,
+            dust_on: String::new(),
+            dust_off: String::new(),
+            coolant: Coolant::Off,
+            line_numbers: None,
+            comments: true,
+            compact: false,
+        }
     }
 }
 

@@ -89,7 +89,10 @@ pub fn estimate(program: &str, syntax: &Syntax, rapid: [f64; 2]) -> Estimate {
             0 => fastest,
             1 => (d[0].hypot(d[1]).hypot(d[2]) / feed).max(fastest),
             _ => {
-                let c = [at[0] + get('I').unwrap_or(0.0), at[1] + get('J').unwrap_or(0.0)];
+                let c = match (get('I').or(get('J')), get('R')) {
+                    (None, Some(r)) => crate::ops::arc_centre([at[0], at[1]], [to[0], to[1]], r, motion == 3).unwrap_or([at[0], at[1]]),
+                    _ => [at[0] + get('I').unwrap_or(0.0), at[1] + get('J').unwrap_or(0.0)],
+                };
                 let r = (at[0] - c[0]).hypot(at[1] - c[1]);
                 let a0 = (at[1] - c[1]).atan2(at[0] - c[0]);
                 let a1 = (to[1] - c[1]).atan2(to[0] - c[0]);

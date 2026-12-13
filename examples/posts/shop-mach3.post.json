@@ -1,0 +1,10 @@
+{
+  "name": "Shop Mach3",
+  "base": "mach",
+  "extension": "tap",
+  "decimals": 3,
+  "arcs": "ij",
+  "safety_line": "G54 G40 G49 G80 G94",
+  "dust_on": "M64 P2",
+  "dust_off": "M65 P2"
+}

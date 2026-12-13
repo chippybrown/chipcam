@@ -6,7 +6,7 @@
 //! and review the diff.
 
 use chipcam_engine::ops::{Move, Operation, Pass, Tool, ToolKind, job_gcode, job_gcode_post};
-use chipcam_engine::setup::{Comment, Dialect, Dwell, JobSetup, MachineSetup, Pause, Post, Setup, SpindleStart, Syntax, ToolChange, Units, ZZero};
+use chipcam_engine::setup::{Comment, Coolant, Dialect, Dwell, JobSetup, MachineSetup, Pause, Post, Setup, SpindleStart, Syntax, ToolChange, Units, ZZero};
 
 fn cut(pts: impl IntoIterator<Item = [f64; 3]>) -> Vec<Move> {
     pts.into_iter().map(|to| Move { to, rapid: false }).collect()
@@ -62,6 +62,10 @@ fn job() -> Vec<Operation> {
 fn post(machine: MachineSetup, z_zero: ZZero) -> Post {
     let job = JobSetup { thickness: 12.0, z_zero, ..JobSetup::default() };
     Post::from_setup(&Setup { job: Some(job), machine: Some(machine), ..Setup::default() }, 5.0)
+}
+
+fn fanuc_machine() -> MachineSetup {
+    MachineSetup { dialect: Dialect::Fanuc, tool_change: ToolChange::M6, spindle_start: Some(SpindleStart::Wait), spindle_delay_s: 2.5, ..MachineSetup::default() }
 }
 
 fn programs() -> Vec<(&'static str, String)> {
@@ -120,6 +124,13 @@ fn programs() -> Vec<(&'static str, String)> {
         ("masso", dialect(Dialect::Masso)),
         ("linux-cnc", dialect(Dialect::LinuxCnc)),
         ("marlin", dialect(Dialect::Marlin)),
+        ("fanuc", dialect(Dialect::Fanuc)),
+        ("fanuc-inch", job_gcode_post(&ops, "Golden job", &post(MachineSetup { units: Units::Inch, ..fanuc_machine() }, ZZero::Surface), None)),
+        ("coolant-radius-arcs", {
+            let syntax = Syntax { arc_radius: true, speed_first: true, places: 3, ..Syntax::GRBL };
+            let m = MachineSetup { tool_change: ToolChange::M6, coolant: Coolant::Flood, ..MachineSetup::default() };
+            job_gcode_post(&ops, "Golden job", &Post { syntax, ..post(m, ZZero::Surface) }, None)
+        }),
         ("dwell-s", job_gcode_post(&ops, "Golden job", &Post { syntax: s_dwell, ..post(MachineSetup::default(), ZZero::Surface) }, None)),
         ("laser-xtool-d1", laser()),
     ]
