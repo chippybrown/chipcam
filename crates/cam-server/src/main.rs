@@ -333,6 +333,8 @@ impl App {
             "sheet": self.cam.sheet,
             "sheet_defs": self.cam.sheets,
             "rules": self.cam.rules,
+            "tool_overrides": self.cam.tool_overrides,
+            "materials": chipcam_core::material::ALL.iter().map(|m| m.label()).collect::<Vec<_>>(),
             "machine": self.cam.machine,
             "post": self.post_def().0.info(),
             "posts": post::list(self.design.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf).as_deref()),
@@ -816,6 +818,28 @@ fn handle(app: &mut App, mut stream: TcpStream, web: Option<&Path>) -> std::io::
                 }
                 Err(e) => json_err(&mut stream, &e),
             }
+        }
+        // One cut's tool: `{"key": "S1 pocket 6 T1", "tool": 2}` replaces the automatic pick for that cut,
+        // `"tool": null` (Auto) clears it. Saved in the job's .cam.json.
+        ("POST", "/api/tool_override") => {
+            let Some(key) = body.get("key").and_then(Value::as_str).map(str::to_string) else {
+                return json_err(&mut stream, "no cut key");
+            };
+            match body.get("tool") {
+                None | Some(Value::Null) => {
+                    app.cam.tool_overrides.remove(&key);
+                    app.note(format!("{key}: tool back to Auto"));
+                }
+                Some(v) => match v.as_u64().and_then(|n| u32::try_from(n).ok()) {
+                    Some(n) => {
+                        app.cam.tool_overrides.insert(key.clone(), n);
+                        app.note(format!("{key}: tool T{n}"));
+                    }
+                    None => return json_err(&mut stream, "tool must be a tool number or null"),
+                },
+            }
+            app.recompute();
+            json_ok(&mut stream, &app.state())
         }
         ("POST", "/api/export") => {
             let dir = body.get("dir").and_then(Value::as_str).map(PathBuf::from);

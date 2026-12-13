@@ -144,9 +144,16 @@ How `solidcraft-cli` is found, in order: `--cli`, then `SOLIDCRAFT_CLI`, then `P
 
 ## Automatic tool selection
 
-ChipCAM picks the best tool for each cut automatically, to speed up CAM setup. For pockets, dados and rabbets it uses the biggest allowed flat end mill that fits, and clears corners the big bit can't reach with the next smaller one. The cut-out tool and the pocket tools it may choose from are set on the **Rules** tab of the Tool Library pop-out, where you can override the choice for each type of cut. The Tool Library pop-out has two tabs: **Tools** (the bits, with Import and Export) and **Rules**.
+ChipCAM picks the bit for each cut from the bits your tool library really has on your machine, following the usual shop convention. You set one thing per job, the **Material**; the rest is automatic.
 
-Rules are saved with the job, in the `<design>.cam.json` file next to the design, as before. The tool library file format is unchanged.
+- **Material** (Rules tab of the Tool Library pop-out): Plywood (the default), MDF, Melamine / particleboard, Hardwood, Softwood, or Plastic / acrylic. It is saved in the job's `.cam.json`. Between bits of the same size it prefers the right kind, read from the bit's name: a *downcut* or *compression* bit for plywood, MDF and melamine, an *upcut* for solid wood, an *O-flute* for plastic. Name your bits that way and the pick follows; with no clue in the names it takes the lowest tool number.
+- **Which size**: the **1/4 in** bit is the primary: cut-outs and most pockets and dados. The **1/2 in** bit is used for a pocket wide enough for it (the 1/4 in then cleans what it leaves, as before). The **1/8 in** bit is used only when nothing bigger fits (small holes, narrow enclosed grooves) and for corner clean-up. **Open-edge rabbets** (a rabbet along the part's outer edge) overcut into the waste with the 1/4 in, never the 1/2 in. If your library has metric or other sizes, the bit nearest 1/4 in, 1/2 in and 1/8 in plays each role. Only plain flat end mills with a number on your machine are considered.
+- **Change one cut**: on the **Operations** tab each operation shows **Tool: Auto (T2 1/4in) ▾**. Pick another flat end mill to use it for that cut; the toolpaths, the preview and the G-code follow. Pick **Auto** to go back. A bit that is too big for the cut is refused for it, with a warning. The choice is saved in the job's `.cam.json` (`tool_overrides`) and is lost if the cut's depth or automatic bit changes.
+- **Manual**: on the Rules tab, **Tool choice** can be set to **Manual** to go back to choosing the cut-out tool and the pocket tools yourself (the pocket gets the biggest listed tool that fits, as in 0.5.1).
+
+**Suggested feeds.** For each bit in use the Rules tab shows a cautious starting feed and speed for the material: feed = rpm × flutes × chip load, with the chip load scaled to the bit's diameter (for a 1/4 in two-flute bit, about 0.08 mm per tooth in plywood, 0.10 in MDF, 0.07 in melamine, 0.065 in hardwood, 0.09 in softwood and 0.06 in plastic; plastic runs at 12000 rpm, hardwood at 16000). They are **starting points, not tested settings**: nothing uses them unless you press **Use suggested feeds**, and a feed preset in your tool library for the material always wins. Watch the first cuts and adjust.
+
+Rules are saved with the job, in the `<design>.cam.json` file next to the design. Jobs saved by earlier versions open as before (Plywood, automatic); the tool library file format is unchanged.
 
 ## Post processors
 

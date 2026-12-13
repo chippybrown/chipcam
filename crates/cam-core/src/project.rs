@@ -50,15 +50,29 @@ pub struct Placement {
     pub excluded: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolPick {
+    #[default]
+    Auto,
+    Manual,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Rules {
+    /// One of the six on the Rules tab (see `material`): "Plywood" (the default), "MDF", "Melamine /
+    /// particleboard", "Hardwood", "Softwood" or "Plastic / acrylic". It steers the automatic bit
+    /// pick and the feed hints, and names the library's cutting data.
     pub material: String,
+    /// Who chooses the bits: ChipCAM, from the bits the library has (`auto`, the default), or the
+    /// `profile_tool` and `pocket_tools` below (`manual`).
+    pub tool_pick: ToolPick,
     /// How far cut-outs go into the spoilboard, mm.
     pub cut_through: f64,
-    /// Tool number for cut-outs.
+    /// With `tool_pick` manual: the tool number for cut-outs.
     pub profile_tool: u32,
-    /// Flat end mills pockets may use, biggest first wins: a pocket gets the biggest that fits
+    /// With `tool_pick` manual: the flat end mills pockets may use, biggest first wins: a pocket gets the biggest that fits
     /// its narrowest spot, so 6 mm grooves go to a 1/8 in bit and 12 mm rabbets to a 1/4 in bit.
     pub pocket_tools: Vec<u32>,
     pub tabs: usize,
@@ -81,6 +95,7 @@ impl Default for Rules {
     fn default() -> Self {
         Rules {
             material: "Plywood".into(),
+            tool_pick: ToolPick::Auto,
             cut_through: 0.25,
             profile_tool: 2,
             pocket_tools: vec![2, 3],
@@ -193,6 +208,10 @@ pub struct CamFile {
     pub rules: Rules,
     pub machine: Machine,
     pub feeds: BTreeMap<String, Feed>,
+    /// Per-cut tool choices that replace the automatic pick, by the cut's key (`S1 pocket 6 T1`: the
+    /// sheet, the depth and the bit the automatic pick gives it; `S1 cut-outs`) to a tool number. Absent means every cut is automatic.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub tool_overrides: BTreeMap<String, u32>,
 }
 impl Default for CamFile {
     fn default() -> Self {
@@ -206,6 +225,7 @@ impl Default for CamFile {
             rules: Rules::default(),
             machine: Machine::default(),
             feeds: default_feeds(),
+            tool_overrides: BTreeMap::new(),
         }
     }
 }

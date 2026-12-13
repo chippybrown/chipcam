@@ -9,6 +9,7 @@
 - **Post options**: park the tool, return home, spindle warm-up, pause after a tool change, dust collector, coolant/mist, safe Z, line numbers and comments, as plain-English switches saved per job.
 - **Readable G-code** by default: header with job, date, post, sheet, material, tools and estimate; a heading before each tool change; a comment for each part and operation; a footer. **Compact output** gives the previous output.
 - Fixed: the viewer reads `R` arcs and hand-changed tools.
+- **Smarter automatic tool pick**: a per-job **Material** (plywood, MDF, melamine/particleboard, hardwood, softwood, plastic/acrylic; saved in `.cam.json`) and a pick built from the bits in your library (1/4 in primary, 1/2 in when a pocket is wide enough, 1/8 in only when required, open-edge rabbets on the 1/4 in), preferring downcut/upcut/O-flute bits by material. Each operation has a tucked-away **Tool: Auto (T2 1/4in) ▾** override (saved as `tool_overrides`), and the Rules tab shows conservative chip-load feed hints for the material. Older jobs open unchanged; **Manual** keeps the previous behaviour.
 
 - README and INSTALL.txt: new "Getting the SolidCraft plugin" instructions (install, approving the plugin's permissions, the ChipCAM button, manual install, troubleshooting). The download now includes `chipcam-plugin.zip` for approving the plugin through SolidCraft.
 
