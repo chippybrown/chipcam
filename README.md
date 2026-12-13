@@ -1,11 +1,18 @@
 # ChipCAM for SolidCraft
 
+**[Download the latest version (ChipCAM-windows.zip)](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-windows.zip)** · [All releases](https://github.com/chippybrown/chipcam/releases)
+
+Windows: unzip it, close SolidCraft and run `install.cmd`. See INSTALL.txt inside the zip.
+
+
 Open-source CAM companion for [SolidCraft](https://solidcraft.app) CAD. You draw the furniture in SolidCraft. ChipCAM pulls the parts apart, nests them on plywood sheets and writes the toolpaths. Then you watch the cut in 3D before the router ever moves.
 
 Your SolidCraft design is never changed. ChipCAM reads the `.sc` file through `solidcraft-cli` and does not save to it. All CAM work goes into a companion file next to the design, `<design>.cam.json`. That file holds sheet layout, rotations, flips, excluded parts, feeds and machine settings. When you change the design and re-import, your layout and tooling stay in place, because they are keyed by part name.
 
-![toolpaths](docs/img/01-toolpaths-iso.png)
-![simulation](docs/img/04-carved-sheet-paths-hidden.png)
+![Nested 48x96 sheet layout](docs/screenshots/01-sheet-layout.png)
+![Toolpaths, iso view](docs/screenshots/02-toolpaths-iso.png)
+![Cut simulation](docs/screenshots/03-simulation.png)
+![Tool library](docs/screenshots/04-tool-library.png)
 
 ## What v1 does (2.5D sheet goods)
 
@@ -42,6 +49,14 @@ scripts/smoke.py    headless browser check (zero console errors + screenshots)
 solidcraft-bridge/  "ChipCAM" ribbon-button plugin (stub)
 docs/               architecture.md, cam-json.md
 ```
+
+## How to upgrade
+
+1. Download the latest [ChipCAM-windows.zip](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-windows.zip). The file name is the same in every release, so this link always gives the newest one.
+2. Close SolidCraft and unzip it.
+3. Run `install.cmd`. It replaces the program and the SolidCraft plugin, and keeps the previous `chipcam.exe` as `chipcam.prev.exe`.
+
+Your tool library (`%LOCALAPPDATA%\ChipCAM\chipcam-tools.json`) and your `.cam.json` job files are not changed by an upgrade.
 
 ## Build and run
 
