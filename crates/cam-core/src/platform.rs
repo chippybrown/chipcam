@@ -45,7 +45,8 @@ fn home(os: Os, env: Env) -> PathBuf {
 /// `$XDG_DATA_HOME` when it is set to an absolute path (the XDG rule), else `~/.local/share`.
 fn xdg_data(os: Os, env: Env) -> PathBuf {
     match env("XDG_DATA_HOME") {
-        Some(b) if Path::new(&b).is_absolute() => PathBuf::from(b),
+        // Checked by the leading slash, not Path::is_absolute(), so the Linux rule can be tested on Windows too.
+        Some(b) if b.starts_with('/') => PathBuf::from(b),
         _ => home(os, env).join(".local").join("share"),
     }
 }
