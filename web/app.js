@@ -549,6 +549,18 @@ function renderParts() {
   highlight();
 }
 
+// The tool of an operation. Normally "Tool: Auto (T2 1/4in) ▾"; the menu lists the flat end mills so
+// one cut can be given another bit. Auto clears it. Corner clean-up (rest machining) follows its cut.
+function toolRow(o) {
+  const ends = S.solve.tools.filter((t) => t.kind === 'EndMill');
+  const nm = (n) => { const t = S.solve.tools.find((x) => x.number === n); return t ? ' ' + t.name : ''; };
+  if (o.rest || !o.key || !ends.length) return '<div class="row"><span>Tool</span><span>T' + o.tool + ' ' + esc(o.tool_name) + ' (' + len(o.diameter, 3) + ')' + (o.rest ? ' · clean-up' : '') + '</span></div>';
+  const auto = o.auto_tool != null ? 'Auto (T' + o.auto_tool + esc(nm(o.auto_tool)) + ')' : 'Auto';
+  const opts = '<option value=""' + (o.overridden ? '' : ' selected') + '>' + auto + '</option>' +
+    ends.map((t) => '<option value="' + t.number + '"' + (o.overridden && t.number === o.tool ? ' selected' : '') + '>T' + t.number + ' ' + esc(t.name) + ' (' + len(t.diameter, 3) + ')</option>').join('');
+  return '<div class="row"><span>Tool</span><span><select class="toolsel' + (o.overridden ? ' over' : '') + '" data-override="' + esc(o.key) + '" title="Which bit cuts this. Auto is the pick ChipCAM made; choose another bit to override it for this cut only.">' + opts + '</select></span></div>';
+}
+
 function renderOps() {
   const s = sheetResult(activeSheet);
   if (!s) { $('#tab-ops').innerHTML = '<p class="muted">No toolpaths.</p>'; return; }
@@ -556,7 +568,7 @@ function renderOps() {
     const key = activeSheet + '|' + o.name;
     const narrow = o.name.includes('Narrow');
     return '<div class="card op ' + o.kind + (narrow ? ' narrow' : '') + '"><h4><label><input type="checkbox" data-op="' + esc(key) + '" ' + (opVisible[key] === false ? '' : 'checked') + '> ' + esc(o.name) + '</label></h4>' +
-      '<div class="row"><span>Tool</span><span>T' + o.tool + ' ' + esc(o.tool_name) + ' (' + len(o.diameter, 3) + ')</span></div>' +
+      toolRow(o) +
       '<div class="row"><span>Depth</span><span>' + both(o.depth) + '</span></div>' +
       '<div class="row"><span>Passes · cut length</span><span>' + o.passes + ' · ' + (o.cut_length / 1000).toFixed(2) + ' m</span></div>' +
       '<div class="tags">' + o.parts.map((n) => '<span class="tag">' + esc(n) + '</span>').join('') + o.warnings.map((w) => '<span class="tag">' + esc(w) + '</span>').join('') + '</div></div>';
@@ -895,6 +907,12 @@ $('#tab-sheets').addEventListener('click', (e) => {
   const card = e.target.closest('.card[data-sheet]');
   if (b) { setActive(Number(b.dataset.sheet)); setView('iso'); sim.t = 0; carveTo(0); sim.playing = true; syncPlay(); return; }
   if (card && !e.target.closest('a')) setActive(Number(card.dataset.sheet));
+});
+$('#tab-ops').addEventListener('change', async (e) => {
+  const key = e.target.dataset.override;
+  if (key === undefined) return;
+  const v = e.target.value;
+  try { setState(await api('/api/tool_override', { key, tool: v === '' ? null : Number(v) })); toast(v === '' ? 'Tool: Auto · recalculated' : 'Tool T' + v + ' for this cut · recalculated'); } catch (err) { toast(esc(err.message), true); }
 });
 $('#tab-ops').addEventListener('change', (e) => { const k = e.target.dataset.op; if (k) { opVisible[k] = e.target.checked; applyVisibility(); } });
 $('#tab-tools').addEventListener('change', async (e) => {
@@ -1497,17 +1515,37 @@ function renderRulesTab() {
   const ends = S.solve.tools.filter((t) => t.kind === 'EndMill');
   const pocketBoxes = ends.map((t) => '<label><input type="checkbox" data-pocket="' + t.number + '" ' + (r.pocket_tools.includes(t.number) ? 'checked' : '') + '> T' + t.number + ' ' + esc(t.name) + '</label>').join('');
   $('#tm-rules').innerHTML =
-    '<p class="tm-help">ChipCAM picks the best tool for each cut automatically (for pockets, dados and rabbets, the biggest pocket tool that fits), which saves CAM setup time. You can override its choice here for each type of cut.</p>' +
+    '<p class="tm-help">ChipCAM picks the tool for each cut from the bits in your library: the 1/4 in for most work and cut-outs, the 1/2 in where a pocket is wide enough, the 1/8 in only where nothing bigger fits. Pick the material and it prefers the right kind of bit. To change one cut, use the Tool menu on its operation.</p>' +
     '<div class="card"><h4>Rules · this job</h4><div class="kv">' +
-    '<label>Cut-out (profile) tool</label><select data-set="rules.profile_tool">' + ends.map((t) => '<option value="' + t.number + '"' + (t.number === r.profile_tool ? ' selected' : '') + '>T' + t.number + ' ' + esc(t.name) + '</option>').join('') + '</select>' +
-    '<label>Pocket, dado and rabbet tools (biggest that fits wins)</label><span class="tm-pockets">' + pocketBoxes + '</span>' +
+    '<label>Material</label><select data-setstr="rules.material">' + materialOptions(r.material) + '</select>' +
+    '<label>Tool choice</label><select data-setstr="rules.tool_pick"><option value="auto"' + (r.tool_pick === 'manual' ? '' : ' selected') + '>Automatic (recommended)</option><option value="manual"' + (r.tool_pick === 'manual' ? ' selected' : '') + '>Manual: use the lists below</option></select>' +
+    (r.tool_pick === 'manual' ? '<label>Cut-out (profile) tool</label><select data-set="rules.profile_tool">' + ends.map((t) => '<option value="' + t.number + '"' + (t.number === r.profile_tool ? ' selected' : '') + '>T' + t.number + ' ' + esc(t.name) + '</option>').join('') + '</select>' +
+    '<label>Pocket, dado and rabbet tools (biggest that fits wins)</label><span class="tm-pockets">' + pocketBoxes + '</span>' : '') +
     '<label>Into spoilboard (mm)</label>' + num('rules.cut_through', r.cut_through, 0.05) +
     '<label>Tabs per part</label>' + num('rules.tabs', r.tabs, 1) +
     '<label>Tab length (mm)</label>' + num('rules.tab_length', r.tab_length, 0.5) +
     '<label>Tab thickness (mm)</label>' + num('rules.tab_thickness', r.tab_thickness, 0.1) +
     '<label>Ramp angle (°)</label>' + num('rules.ramp_angle', r.ramp_angle, 0.5) +
     '<label>Finish pass, wide pockets (mm)</label>' + num('rules.finish_pass', r.finish_pass, 0.05) +
-    '</div><p class="muted small">Rules are saved with this job\'s .cam.json, next to the design, as before. Holes: ChipCAM has no drilling operations yet.</p></div>';
+    '</div><p class="muted small">Rules are saved with this job\'s .cam.json, next to the design, as before. Holes: ChipCAM has no drilling operations yet.</p></div>' + feedHintsHtml();
+}
+function materialOptions(cur) {
+  const list = (S.materials || []).slice();
+  // A material the list does not have (a custom name in an older job) stays selectable.
+  if (cur && !list.some((m) => m.toLowerCase() === String(cur).toLowerCase())) list.push(cur);
+  return list.map((m) => '<option' + (m.toLowerCase() === String(cur).toLowerCase() ? ' selected' : '') + '>' + esc(m) + '</option>').join('');
+}
+// Conservative starting feeds for the material (chip load x rpm x flutes). Only shown; "Use" copies them
+// into this job's feeds, and a library preset for the material still wins over them.
+function feedHintsHtml() {
+  const used = new Set(S.solve.sheets.flatMap((s) => s.ops.map((o) => o.tool)));
+  const tools = S.solve.tools.filter((t) => t.kind === 'EndMill' && t.hint && (used.size ? used.has(t.number) : true));
+  if (!tools.length) return '';
+  const fl = (v) => units === 'in' ? (v / 25.4).toFixed(1) + ' in/min' : Math.round(v) + ' mm/min';
+  const rows = tools.map((t) => '<div class="row"><span>T' + t.number + ' ' + esc(t.name) + '</span><span>' + Math.round(t.hint.rpm) + ' rpm · ' + fl(t.hint.feed) + ' · now ' + fl(t.feed) + '</span></div>').join('');
+  return '<div class="card"><h4>Suggested feeds · ' + esc(S.rules.material) + '</h4>' + rows +
+    '<p class="muted small">Cautious starting points from chip load (rpm × flutes × chip load), not tested settings. Your library\'s own feeds for this material win; otherwise these only apply if you press the button.</p>' +
+    '<button data-usehints="1">Use suggested feeds for these tools</button></div>';
 }
 function refreshRulesTab() { if (tmTab.cur === 'rules' && $('#dlg-tools').open) renderRulesTab(); }
 function setTmTab(t) {
@@ -1526,6 +1564,9 @@ async function rulesChange(e) {
     const list = $$('#tm-rules [data-pocket]').filter((x) => x.checked).map((x) => Number(x.dataset.pocket));
     if (!list.length) { toast('Keep at least one pocket tool', true); renderRulesTab(); return; }
     body.rules = { pocket_tools: list };
+  } else if (el.dataset.setstr) {
+    const path = el.dataset.setstr.split('.');
+    body[path[0]] = { [path[1]]: el.value };
   } else if (el.dataset.set) {
     const path = el.dataset.set.split('.');
     let o = body;
@@ -1535,6 +1576,13 @@ async function rulesChange(e) {
   try { setState(await api('/api/settings', body)); renderRulesTab(); renderTools(); toast('Rules saved · recalculated'); } catch (err) { toast(esc(err.message), true); }
 }
 $('#tm-rules').addEventListener('change', rulesChange);
+$('#tm-rules').addEventListener('click', async (e) => {
+  if (!e.target.dataset.usehints) return;
+  const used = new Set(S.solve.sheets.flatMap((s) => s.ops.map((o) => o.tool)));
+  const feeds = {};
+  for (const t of S.solve.tools) if (t.kind === 'EndMill' && t.hint && (!used.size || used.has(t.number))) feeds[t.number] = t.hint;
+  try { setState(await api('/api/settings', { feeds })); renderRulesTab(); renderTools(); toast('Suggested feeds applied · recalculated'); } catch (err) { toast(esc(err.message), true); }
+});
 
 // ------------------------------------------------------- post processor ----
 // The post picker next to Export and a short list of plain-English options. Each is saved in the

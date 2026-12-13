@@ -8,14 +8,16 @@ use crate::post::{self, PostDef};
 use crate::geom::{bbox, inscribed_diameter, regions};
 use crate::rest::rest_regions;
 use crate::parts::PartGeom;
-use crate::project::{place_xy, placed_size, CamFile, Placement};
+use crate::material::{self, Material};
+use crate::project::{place_xy, placed_size, CamFile, Feed, Placement, ToolPick};
+use crate::toolpick;
 use chipcam_engine::estimate::{self, duration_text};
 use chipcam_engine::library::Library;
 use chipcam_engine::ops::{self, Direction, Operation, PocketParams, PocketStyle, ProfileParams, Side, TabShape, Tool, ToolKind};
 use chipcam_engine::setup::{self, JobSetup, MachineSetup, OpNotes, PassNote, Post, Readable, Setup, SpindleStart};
 use chipcam_engine::{Region, P2};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ToolInfo {
@@ -29,6 +31,9 @@ pub struct ToolInfo {
     pub pocket_step: f64,
     pub profile_step: f64,
     pub from_library: bool,
+    /// Conservative starting feeds and speeds for the job's material (chip load x rpm x flutes). Only
+    /// a hint: what the job really cuts with is the feeds above.
+    pub hint: Feed,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -43,6 +48,14 @@ pub struct OpSummary {
     pub cut_length: f64,
     pub parts: Vec<String>,
     pub warnings: Vec<String>,
+    /// The cut this belongs to, the key of a per-cut tool override (`S1 pocket 6 T1`, `S1 cut-outs`).
+    pub key: String,
+    /// The tool the automatic pick chose for the cut, whether or not an override replaced it.
+    pub auto_tool: Option<u32>,
+    /// A tool the user chose for this cut replaced the automatic pick.
+    pub overridden: bool,
+    /// Rest machining (the corners and strips a bigger bit left): follows the main operation's tool.
+    pub rest: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -89,8 +102,9 @@ fn builtin(n: u32) -> Option<(String, f64)> {
 pub fn tool(n: u32, cam: &CamFile, lib: Option<&Library>) -> Option<(Tool, bool)> {
     let machine = &cam.machine.name;
     let from_lib = lib.and_then(|l| l.tools().map(|(_, t)| t).find(|t| t.number_on(machine) == Some(n)));
+    let lib_material = material::library_name(&cam.rules.material, lib);
     let (mut t, found) = match from_lib {
-        Some(lt) => (lt.tool_for(&cam.rules.material, machine), true),
+        Some(lt) => (lt.tool_for(&lib_material, machine), true),
         None => {
             let (name, d) = builtin(n)?;
             (Tool { kind: ToolKind::EndMill, diameter: d, library_name: Some(name), ..Tool::default() }, false)
@@ -99,7 +113,7 @@ pub fn tool(n: u32, cam: &CamFile, lib: Option<&Library>) -> Option<(Tool, bool)
     t.number = Some(n);
     // A library preset for the job's material wins (the Tool Library manager writes those);
     // otherwise the job's own feeds in the .cam.json, else the library's nearest preset.
-    let exact = from_lib.is_some_and(|lt| lt.cutting.iter().any(|c| c.material.trim().eq_ignore_ascii_case(cam.rules.material.trim())));
+    let exact = from_lib.is_some_and(|lt| lt.cutting.iter().any(|c| c.material.trim().eq_ignore_ascii_case(lib_material.trim())));
     if let Some(f) = cam.feeds.get(&n.to_string()).filter(|_| !exact) {
         t.rpm = f.rpm;
         t.feed = f.feed;
@@ -114,6 +128,9 @@ pub fn tool(n: u32, cam: &CamFile, lib: Option<&Library>) -> Option<(Tool, bool)
 pub fn tool_infos(cam: &CamFile, lib: Option<&Library>) -> Vec<ToolInfo> {
     let mut nums: Vec<u32> = cam.rules.pocket_tools.clone();
     nums.push(cam.rules.profile_tool);
+    if cam.rules.tool_pick == ToolPick::Auto {
+        nums.extend(toolpick::auto_pick(cam, lib).iter().flat_map(|p| p.pocket_numbers()));
+    }
     if let Some(l) = lib {
         nums.extend(l.tools().filter_map(|(_, t)| t.number_on(&cam.machine.name)));
     }
@@ -134,6 +151,7 @@ pub fn tool_infos(cam: &CamFile, lib: Option<&Library>) -> Vec<ToolInfo> {
                 pocket_step: f.map_or(t.pass_depth, |f| f.pocket_step),
                 profile_step: f.map_or(t.pass_depth, |f| f.profile_step),
                 from_library: found,
+                hint: Material::of(&cam.rules.material).hint(t.diameter, t.flutes),
             })
         })
         .collect()
@@ -246,6 +264,12 @@ fn readable(cam: &CamFile, def: &PostDef, date: &str, sheet: (usize, usize), tit
     Readable { header, footer, ops: notes }
 }
 
+/// The key of a pocket cut in `tool_overrides`: the sheet, the depth, and the bit the automatic pick
+/// gives it (`S1 pocket 6 T1`), so a 1/2 in pocket and a 1/8 in groove at one depth are two cuts.
+fn pocket_key(sheet: usize, depth: f64, auto_tool: u32) -> String {
+    format!("S{} pocket {} T{auto_tool}", sheet + 1, fmt_mm(depth))
+}
+
 fn fmt_mm(v: f64) -> String {
     let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -280,13 +304,47 @@ pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, desi
     if !def.tested {
         out.warnings.push(format!("The {} post has not been tested on a real machine: check its G-code (a simulator or an air cut) before cutting", def.name));
     }
-    let mut pocket_tools: Vec<(u32, Tool)> = cam.rules.pocket_tools.iter().filter_map(|&n| tool(n, cam, lib).map(|(t, _)| (n, t))).filter(|(_, t)| t.kind == ToolKind::EndMill).collect();
+    // Who picks the bits: the library's own flat end mills (automatic), or the Rules tab's lists.
+    let auto = if cam.rules.tool_pick == ToolPick::Auto {
+        let p = toolpick::auto_pick(cam, lib);
+        if p.is_none() {
+            out.warnings.push("Automatic tool pick: no flat end mill on this machine in the tool library, using the pocket and cut-out tools on the Rules tab".into());
+        }
+        p
+    } else {
+        None
+    };
+    let (pocket_nums, profile_num, big_num) = match &auto {
+        Some(p) => (p.pocket_numbers(), p.primary, p.big),
+        None => (cam.rules.pocket_tools.clone(), cam.rules.profile_tool, None),
+    };
+    let end_mill = |n: u32| tool(n, cam, lib).map(|(t, _)| t).filter(|t| t.kind == ToolKind::EndMill);
+    let mut nums = pocket_nums.clone();
+    for (key, &n) in &cam.tool_overrides {
+        if end_mill(n).is_none() {
+            out.warnings.push(format!("Tool override {key}: T{n} is not a flat end mill in the tool library, so the automatic pick is used"));
+        } else if !nums.contains(&n) {
+            nums.push(n);
+        }
+    }
+    let mut pocket_tools: Vec<(u32, Tool)> = nums.iter().filter_map(|&n| end_mill(n).map(|t| (n, t))).collect();
     pocket_tools.sort_by(|a, b| b.1.diameter.total_cmp(&a.1.diameter));
-    let Some((profile_tool, _)) = tool(cam.rules.profile_tool, cam, lib) else {
-        out.warnings.push(format!("profile tool T{} is not in the tool library", cam.rules.profile_tool));
+    // The bit most pockets get; smaller ones are the narrow-groove and corner bits.
+    let primary_d = match &auto {
+        Some(p) => end_mill(p.primary).map_or(0.0, |t| t.diameter),
+        None => pocket_nums.iter().filter_map(|&n| end_mill(n)).map(|t| t.diameter).fold(0.0, f64::max),
+    };
+    let Some((profile_default, _)) = tool(profile_num, cam, lib) else {
+        out.warnings.push(format!("profile tool T{profile_num} is not in the tool library"));
         return out;
     };
+    let mut seen_keys: BTreeSet<String> = BTreeSet::new();
     for (si, sheet) in cam.sheets.iter().enumerate() {
+        let profile_key = format!("S{} cut-outs", si + 1);
+        let (profile_n, profile_tool, profile_over) = match cam.tool_overrides.get(&profile_key).and_then(|&n| end_mill(n).map(|t| (n, t))) {
+            Some((n, t)) => (n, t, true),
+            None => (profile_num, profile_default.clone(), false),
+        };
         let placed: Vec<PlacedPart> = parts
             .iter()
             .filter_map(|g| cam.parts.get(&g.name).map(|p| PlacedPart { g, p }))
@@ -313,7 +371,7 @@ pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, desi
             }
         }
         // Pocket floors grouped by (tool, depth, narrow).
-        let mut groups: BTreeMap<(u32, i64, bool), (Tool, f64, Vec<Region>, Vec<String>, Vec<String>)> = BTreeMap::new();
+        let mut groups: BTreeMap<(u32, i64, bool, u32), (Tool, f64, Vec<Region>, Vec<String>, Vec<String>, bool)> = BTreeMap::new();
         for pp in &placed {
             if pp.p.flip && !pp.g.floors.is_empty() {
                 warnings.push(format!("{} is turned over: its {} pocket floor(s) face the spoilboard and are not cut", pp.g.name, pp.g.floors.len()));
@@ -323,44 +381,65 @@ pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, desi
             for f in &pp.g.floors {
                 for reg in regions(f.loops.iter().map(|l| l.iter().map(|&q| pp.xy(q)).collect()).collect()) {
                     let width = inscribed_diameter(&reg);
-                    let fit = |w: f64, from: usize| (from..pocket_tools.len()).find(|&k| pocket_tools[k].1.diameter <= w + cam.rules.fit_tolerance);
+                    let tol = cam.rules.fit_tolerance;
+                    let d_of = |k: usize| pocket_tools[k].1.diameter;
+                    // The big bit is not for open-edge rabbets: those overcut into the waste with the
+                    // primary bit.
+                    let usable = |k: usize, skip_big: bool| !(skip_big && Some(pocket_tools[k].0) == big_num);
+                    let fit = |w: f64, from: usize, skip_big: bool| (from..pocket_tools.len()).find(|&k| usable(k, skip_big) && d_of(k) <= w + tol);
                     // Open-edge rabbet: the bit may overhang past the part's outer edge into the
                     // waste, so a bit fits when its radius (not diameter) fits the rabbet width.
                     let open = f.open && crate::rabbet::has_open_edge(&reg, &part_outline);
-                    let mut reg = reg;
-                    let mut k_open = None;
-                    if open {
-                        let fits_radius = |from: usize| (from..pocket_tools.len()).find(|&k| pocket_tools[k].1.diameter / 2.0 <= width + cam.rules.fit_tolerance);
-                        if let Some(ko) = fits_radius(0) {
-                            if ko <= fit(width, 0).unwrap_or(usize::MAX) {
-                                // Keep it on the bigger bit and push the open boundary out past the
-                                // part edge by a full diameter so the clearing reaches the shoulder.
-                                let ext = pocket_tools[ko].1.diameter + 1.0;
-                                reg = crate::rabbet::extend_open_edges(&reg, &part_outline, ext);
-                                k_open = Some(ko);
+                    let radius_fit = if open { (0..pocket_tools.len()).find(|&k| usable(k, true) && d_of(k) / 2.0 <= width + tol) } else { None };
+                    let auto_k: Option<(usize, bool)> = match radius_fit {
+                        Some(ko) => Some((ko, true)),
+                        None => fit(width, 0, false).map(|k| (k, false)),
+                    };
+                    // A cut is the floors of one depth that the automatic pick gives one bit; a tool the
+                    // user chose for it replaces the pick where that fits.
+                    let auto_n = auto_k.map_or(0, |(ka, _)| pocket_tools[ka].0);
+                    let cut_key = pocket_key(si, f.depth, auto_n);
+                    if auto_k.is_some() {
+                        seen_keys.insert(cut_key.clone());
+                    }
+                    let mut chosen = auto_k;
+                    if let Some(&n) = cam.tool_overrides.get(&cut_key).filter(|_| auto_k.is_some()) {
+                        if let Some(ko) = pocket_tools.iter().position(|(m, _)| *m == n) {
+                            let (fits, overhang) = if open { (d_of(ko) / 2.0 <= width + tol, true) } else { (d_of(ko) <= width + tol, false) };
+                            if fits {
+                                chosen = Some((ko, overhang));
+                            } else {
+                                warnings.push(format!("{}: the T{n} tool chosen for {cut_key} does not fit a {} mm wide pocket, so the automatic pick is used there", pp.g.name, fmt_mm(width)));
                             }
                         }
                     }
-                    let Some(k) = k_open.or_else(|| fit(width, 0)) else {
+                    let Some((k, overhang)) = chosen else {
                         warnings.push(format!("{}: a {} mm wide pocket is narrower than every pocket tool", pp.g.name, fmt_mm(width)));
                         continue;
                     };
-                    let mut jobs = vec![(k, reg.clone(), width)];
+                    let mut reg = reg;
+                    if overhang {
+                        // Push the open boundary out past the part edge by a full diameter so the
+                        // clearing reaches the shoulder.
+                        reg = crate::rabbet::extend_open_edges(&reg, &part_outline, d_of(k) + 1.0);
+                    }
+                    let mut jobs = vec![(k, reg.clone(), width, false, auto_n)];
                     // Rest machining: what the chosen bit can't reach goes to the next smaller bit.
                     if let Some((_, next)) = pocket_tools.get(k + 1) {
                         let min_w = cam.rules.rest_min_width.max(0.5 * next.diameter);
                         for piece in rest_regions(&reg, pocket_tools[k].1.diameter / 2.0, min_w, next.diameter / 2.0) {
                             let w = inscribed_diameter(&piece);
-                            match fit(w, k + 1) {
-                                Some(k2) => jobs.push((k2, piece, w)),
+                            match fit(w, k + 1, false) {
+                                Some(k2) => jobs.push((k2, piece, w, true, pocket_tools[k2].0)),
                                 None => warnings.push(format!("{}: a {} mm wide strip is narrower than every pocket tool", pp.g.name, fmt_mm(w))),
                             }
                         }
                     }
-                    for (k, r, w) in jobs {
+                    for (k, r, w, rest, auto_n) in jobs {
                         let (n, t) = &pocket_tools[k];
-                        let key = (*n, (f.depth * 1000.0).round() as i64, k > 0);
-                        let e = groups.entry(key).or_insert_with(|| (t.clone(), (f.depth * 1e6).round() / 1e6, vec![], vec![], vec![]));
+                        let key = (*n, (f.depth * 1000.0).round() as i64, t.diameter < primary_d - 1e-6, auto_n);
+                        let e = groups.entry(key).or_insert_with(|| (t.clone(), (f.depth * 1e6).round() / 1e6, vec![], vec![], vec![], false));
+                        e.5 |= !rest;
                         e.2.push(r);
                         if !e.3.contains(&pp.g.name) {
                             e.3.push(pp.g.name.clone());
@@ -375,17 +454,33 @@ pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, desi
         order.sort_by(|a, b| a.1 .0.diameter.total_cmp(&b.1 .0.diameter).then(a.0 .1.cmp(&b.0 .1)));
         let mut ops: Vec<Operation> = vec![];
         let mut summaries = vec![];
-        for ((n, _, narrow), (t, depth, regs, names, widths)) in order {
+        // Two operations with the same label and depth (a big and a primary bit side by side) say which bit.
+        let label_of = |narrow: bool| if narrow { "Narrow Grooves" } else { "Pockets & Rabbets" };
+        let mut same_name: BTreeMap<String, usize> = BTreeMap::new();
+        for ((_, _, narrow, _), (_, depth, ..)) in &order {
+            *same_name.entry(format!("S{} {} {} mm deep", si + 1, label_of(*narrow), fmt_mm(*depth))).or_default() += 1;
+        }
+        let mut used_names: BTreeSet<String> = BTreeSet::new();
+        for ((n, _, narrow, auto_n), (t, depth, regs, names, widths, main)) in order {
             let mut widths = widths;
             widths.sort();
             widths.dedup();
-            let label = if narrow { "Narrow Grooves" } else { "Pockets & Rabbets" };
-            let name = format!("S{} {} {} mm deep", si + 1, label, fmt_mm(depth));
+            let mut name = format!("S{} {} {} mm deep", si + 1, label_of(narrow), fmt_mm(depth));
+            if same_name.get(&name).is_some_and(|&c| c > 1) {
+                name = format!("{name} with T{n}");
+            }
+            if !used_names.insert(name.clone()) {
+                name = format!("{name} (automatic T{auto_n})");
+                used_names.insert(name.clone());
+            }
+            let cut_key = pocket_key(si, depth, auto_n);
+            let auto_tool = main.then_some(auto_n);
+            let overridden = main && auto_n != n;
             let params = PocketParams { tool: t.clone(), depth, style: PocketStyle::Offset, ramp_angle_deg: cam.rules.ramp_angle, final_pass: if narrow { 0.0 } else { cam.rules.finish_pass }, ..PocketParams::default() };
             match ops::pocket(&regs, &params) {
                 Ok(mut o) => {
                     o.name = name.clone();
-                    summaries.push(OpSummary { name, kind: "pocket".into(), tool: n, tool_name: t.library_name.clone().unwrap_or_default(), diameter: t.diameter, depth, passes: o.passes.len(), cut_length: o.cut_length(), parts: names, warnings: [vec![format!("floors: {}", widths.join(", "))], o.warnings.clone()].concat() });
+                    summaries.push(OpSummary { name, kind: "pocket".into(), tool: n, tool_name: t.library_name.clone().unwrap_or_default(), diameter: t.diameter, depth, passes: o.passes.len(), cut_length: o.cut_length(), parts: names, warnings: [vec![format!("floors: {}", widths.join(", "))], o.warnings.clone()].concat(), key: cut_key, auto_tool, overridden, rest: !main });
                     ops.push(o);
                 }
                 Err(e) => warnings.push(format!("{name}: {e}")),
@@ -396,8 +491,9 @@ pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, desi
         let tab_t = cam.rules.tab_thickness.min(cam.rules.tab_max_fraction * sheet.thickness);
         let depth = sheet.thickness + cam.rules.cut_through;
         if !outline.is_empty() {
+            seen_keys.insert(profile_key.clone());
             let mut t = profile_tool.clone();
-            if let Some(f) = cam.feeds.get(&cam.rules.profile_tool.to_string()) {
+            if let Some(f) = cam.feeds.get(&profile_n.to_string()) {
                 t.pass_depth = f.profile_step;
             }
             let name = format!("S{} Cut-outs", si + 1);
@@ -405,7 +501,7 @@ pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, desi
             match ops::profile(&outline, &params) {
                 Ok(mut o) => {
                     o.name = name.clone();
-                    summaries.push(OpSummary { name, kind: "profile".into(), tool: cam.rules.profile_tool, tool_name: t.library_name.clone().unwrap_or_default(), diameter: t.diameter, depth, passes: o.passes.len(), cut_length: o.cut_length(), parts: placed.iter().map(|p| p.g.name.clone()).collect(), warnings: [vec![format!("{} tabs per part, {} x {} mm", cam.rules.tabs, fmt_mm(cam.rules.tab_length), fmt_mm(tab_t))], o.warnings.clone()].concat() });
+                    summaries.push(OpSummary { name, kind: "profile".into(), tool: profile_n, tool_name: t.library_name.clone().unwrap_or_default(), diameter: t.diameter, depth, passes: o.passes.len(), cut_length: o.cut_length(), parts: placed.iter().map(|p| p.g.name.clone()).collect(), warnings: [vec![format!("{} tabs per part, {} x {} mm", cam.rules.tabs, fmt_mm(cam.rules.tab_length), fmt_mm(tab_t))], o.warnings.clone()].concat(), key: profile_key.clone(), auto_tool: Some(profile_num), overridden: profile_over, rest: false });
                     ops.push(o);
                 }
                 Err(e) => warnings.push(format!("{name}: {e}")),
@@ -492,6 +588,9 @@ pub fn solve_with(parts: &[PartGeom], cam: &CamFile, lib: Option<&Library>, desi
             tabs,
             warnings,
         });
+    }
+    for key in cam.tool_overrides.keys().filter(|k| !seen_keys.contains(*k)) {
+        out.warnings.push(format!("Tool override {key} matches no cut in this job any more, so it is ignored"));
     }
     out
 }
