@@ -71,7 +71,7 @@ Switch on **Compact output** for very large files: only the plain operation comm
 
 ## Custom posts
 
-For a controller that isn't listed, make a small JSON file named `<name>.post.json`, in the folder with the design or in ChipCAM's `posts` folder (`%LOCALAPPDATA%\ChipCAM\posts` on Windows, `~/.local/share/chipcam/posts` elsewhere). It appears in the picker. It starts from a built-in post (`base`) and changes only what you name; every key is optional, and a misspelled key is an error, not ignored.
+For a controller that isn't listed, make a small JSON file named `<name>.post.json`, in the folder with the design or in ChipCAM's `posts` folder (`%LOCALAPPDATA%\ChipCAM\posts` on Windows, `~/Library/Application Support/ChipCAM/posts` on macOS, `~/.local/share/ChipCAM/posts` on Linux). It appears in the picker. It starts from a built-in post (`base`) and changes only what you name; every key is optional, and a misspelled key is an error, not ignored.
 
 ```json
 {
