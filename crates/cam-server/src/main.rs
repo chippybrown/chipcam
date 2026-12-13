@@ -3,7 +3,7 @@
 //!
 //!   chipcam [design.sc] [--port 7842] [--cli PATH] [--tools chipcam-tools.json] [--web DIR] [--no-open]
 //!   chipcam --watch [--handoff DIR]   (also load whatever SolidCraft's "ChipCAM" button hands over)
-//!   chipcam export <design.sc> [--out DIR] [--cli PATH] [--tools FILE]
+//!   chipcam export <design.sc> [--out DIR] [--cli PATH] [--tools FILE] [--post NAME|FILE] [--compact]
 //!   chipcam capture <design.sc> <fixture.json>      (save the import for offline tests)
 
 use chipcam_core::import::{self, ImportedDesign};
@@ -11,7 +11,8 @@ use chipcam_core::parts::{self, AutoNest, PartGeom};
 use chipcam_core::project::{self, CamFile, Placement};
 use chipcam_core::tool_library::{self, ToolEdit};
 use chipcam_core::tool_library_io;
-use chipcam_core::toolpaths::{self, Solve};
+use chipcam_core::post;
+use chipcam_core::toolpaths::{self, Solve, SolveOptions};
 use chipcam_engine::library::Library;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -270,7 +271,11 @@ impl App {
 
     fn recompute(&mut self) {
         let t0 = std::time::Instant::now();
-        self.solve = toolpaths::solve(&self.parts, &self.cam, self.lib.as_ref(), &self.design_name());
+        let (def, why) = self.post_def();
+        self.solve = toolpaths::solve_with(&self.parts, &self.cam, self.lib.as_ref(), &self.design_name(), &SolveOptions { post: def, date: post::today() });
+        if let Some(w) = why {
+            self.solve.warnings.insert(0, w);
+        }
         let ms = t0.elapsed().as_millis();
         self.note(format!("toolpaths for {} sheets in {ms} ms", self.solve.sheets.len()));
         if let Some(p) = &self.design {
@@ -278,6 +283,16 @@ impl App {
             if let Err(e) = project::save(&cp, &self.cam) {
                 self.note(e);
             }
+        }
+    }
+
+    /// The post the job names (a built-in one, or a custom post file beside the design or in ChipCAM's
+    /// posts folder), or Masso with a warning when it can't be found or read.
+    fn post_def(&self) -> (post::PostDef, Option<String>) {
+        let dir = self.design.as_ref().and_then(|p| p.parent().map(Path::to_path_buf));
+        match post::resolve(&self.cam.machine.post, dir.as_deref()) {
+            Ok(d) => (d, None),
+            Err(e) => (post::builtin(post::DEFAULT).expect("the default post exists"), Some(format!("{e}: using Masso"))),
         }
     }
 
@@ -319,6 +334,9 @@ impl App {
             "sheet_defs": self.cam.sheets,
             "rules": self.cam.rules,
             "machine": self.cam.machine,
+            "post": self.post_def().0.info(),
+            "posts": post::list(self.design.as_ref().and_then(|p| p.parent()).map(Path::to_path_buf).as_deref()),
+            "posts_dir": post::posts_dir().display().to_string(),
             "feeds": self.cam.feeds,
             "parts": parts,
             "skipped": self.skipped,
@@ -426,7 +444,7 @@ fn arg_value(args: &[String], name: &str) -> Option<String> {
 }
 
 fn positional(args: &[String]) -> Vec<String> {
-    let with_value = ["--port", "--cli", "--tools", "--web", "--out", "--handoff"];
+    let with_value = ["--port", "--cli", "--tools", "--web", "--out", "--handoff", "--post"];
     let mut out = vec![];
     let mut skip = false;
     for a in args {
@@ -448,7 +466,7 @@ fn positional(args: &[String]) -> Vec<String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!("ChipCAM {VERSION}\n\n  chipcam [design.sc] [--port 7842] [--cli PATH] [--tools FILE] [--web DIR] [--no-open]\n  chipcam --watch [--handoff DIR]   also load designs sent from SolidCraft (ChipCAM)\n  chipcam export <design.sc> [--out DIR] [--cli PATH] [--tools FILE]\n  chipcam capture <design.sc> <fixture.json>\n");
+        println!("ChipCAM {VERSION}\n\n  chipcam [design.sc] [--port 7842] [--cli PATH] [--tools FILE] [--web DIR] [--no-open]\n  chipcam --watch [--handoff DIR]   also load designs sent from SolidCraft (ChipCAM)\n  chipcam export <design.sc> [--out DIR] [--cli PATH] [--tools FILE] [--post NAME|FILE] [--compact]\n                       --post: masso (default), linuxcnc, mach, grbl, fanuc, or a custom .post.json; kept in the job's .cam.json\n                       --compact: no header or part comments (for very large files)\n  chipcam capture <design.sc> <fixture.json>\n");
         return;
     }
     let tools_arg = arg_value(&args, "--tools").map(PathBuf::from);
@@ -461,10 +479,22 @@ fn main() {
                 die(&e);
             }
             let out = arg_value(&args, "--out").map(PathBuf::from);
+            let (post_arg, compact) = (arg_value(&args, "--post"), args.iter().any(|a| a == "--compact"));
+            if post_arg.is_some() || compact {
+                if let Some(id) = post_arg {
+                    let dir = app.design.as_ref().and_then(|p| p.parent().map(Path::to_path_buf));
+                    if let Err(e) = post::resolve(&id, dir.as_deref()) {
+                        die(&e);
+                    }
+                    app.cam.machine.post = id;
+                }
+                app.cam.machine.compact |= compact;
+                app.recompute();
+            }
             match app.export(out.as_deref()) {
                 Ok(files) => {
                     let summary: Vec<Value> = app.solve.sheets.iter().map(|s| json!({"sheet": s.index + 1, "thickness": s.thickness, "parts": s.parts, "ops": s.ops.iter().map(|o| json!({"name": o.name, "tool": o.tool, "depth": o.depth, "passes": o.passes})).collect::<Vec<_>>(), "tools": s.tool_order, "estimate": s.estimate, "lines": s.gcode_lines, "tabs": s.tabs.len(), "warnings": s.warnings})).collect();
-                    println!("{}", serde_json::to_string_pretty(&json!({"files": files, "sheets": summary, "warnings": app.solve.warnings, "skipped": app.skipped})).unwrap_or_default());
+                    println!("{}", serde_json::to_string_pretty(&json!({"files": files, "post": app.post_def().0.name, "sheets": summary, "warnings": app.solve.warnings, "skipped": app.skipped})).unwrap_or_default());
                 }
                 Err(e) => die(&e),
             }
