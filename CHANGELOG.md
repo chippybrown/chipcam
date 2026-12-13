@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- README and INSTALL.txt: new "Getting the SolidCraft plugin" instructions (install, approving the plugin's permissions, the ChipCAM button, manual install, troubleshooting). The download now includes `chipcam-plugin.zip` for approving the plugin through SolidCraft.
+
 ## 0.5.1 - 2026-12-13
 
 - Tool Library: **Export** downloads `chipcam-tools.json`; **Import…** checks a JSON file, shows the tool count and a preview, and offers Merge or Replace. Fusion 360 tool library JSON exports are accepted too.

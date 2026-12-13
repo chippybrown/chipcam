@@ -46,9 +46,34 @@ crates/cam-server   the chipcam binary: tiny std-only HTTP server on 127.0.0.1:7
 web/                Three.js UI (no build step): index.html, style.css, app.js, sim.js
 examples/           dado-box-16x16.sc test design
 scripts/smoke.py    headless browser check (zero console errors + screenshots)
-solidcraft-bridge/  "ChipCAM" ribbon-button plugin (stub)
+solidcraft-bridge/  "ChipCAM" ribbon-button plugin for SolidCraft
 docs/               architecture.md, cam-json.md
 ```
+
+## Getting the SolidCraft plugin
+
+The plugin adds a **ChipCAM** button to SolidCraft. Clicking it sends the open design, including changes you haven't saved, to ChipCAM. Your design's own file is not saved or changed.
+
+1. **Install.** `install.cmd` in `ChipCAM-windows.zip` copies the plugin into `%LOCALAPPDATA%\SolidCraft\plugins\chipcam`. To do it by hand, close SolidCraft and copy the `plugin\chipcam` folder from the unzipped download into `%LOCALAPPDATA%\SolidCraft\plugins\`, so that folder holds `plugin.json`, `chipcam.wasm` and `icons`.
+2. **Approve its permissions.** SolidCraft only lets a plugin use the permissions you approved when it was installed through SolidCraft. A plugin copied in by `install.cmd` or by hand has no approval yet, and a plugin that was replaced by a newer copy needs approval again. To approve it:
+   1. In SolidCraft, open **Preferences > Plugins** and choose **Install plugin…**.
+   2. Pick `chipcam-plugin.zip` from the unzipped download.
+   3. On the confirmation screen, check the permissions and set the folder named `handoff` to `%LOCALAPPDATA%\ChipCAM\handoff` (create that folder if it isn't there), then confirm.
+
+   The plugin asks for:
+   - **Design information** (the `doc` command group): to read the open design's file path and whether it has unsaved changes.
+   - **File commands** (the `file` command group): to save a copy of the design as it is right now.
+   - **Read and write access to one folder**, the `handoff` folder: where that copy and the request file are written for ChipCAM.
+
+   It does not ask for network access, and it cannot change your design's file.
+3. **Restart SolidCraft fully** (close every SolidCraft window, then start it again) so it loads the plugin.
+4. **Find the button.** The **ChipCAM** button is on the **Manage** tab of the ribbon. Open a design and click it. ChipCAM opens the design in your browser at http://127.0.0.1:7842.
+
+### Plugin troubleshooting
+
+- **The ChipCAM button is missing.** Check that `%LOCALAPPDATA%\SolidCraft\plugins\chipcam\plugin.json` exists, and that SolidCraft was fully restarted after installing. In **Preferences > Plugins**, check that ChipCAM is listed and switched on.
+- **The button is there but nothing is sent, or you see a permission error.** The plugin isn't approved, or its approval is for an older copy. Approve it again with **Install plugin…** as above, with the `handoff` folder set to `%LOCALAPPDATA%\ChipCAM\handoff`.
+- **ChipCAM isn't running, or http://127.0.0.1:7842 doesn't open.** ChipCAM's watcher starts at sign-in. Start it by double-clicking `ChipCAM-Watcher.vbs` in `%LOCALAPPDATA%\ChipCAM`, or run `Launch-ChipCAM.cmd` there. If something else is using port 7842, close it and start ChipCAM again.
 
 ## How to upgrade
 
