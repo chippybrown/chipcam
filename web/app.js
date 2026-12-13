@@ -572,19 +572,10 @@ function renderTools() {
   const r = S.rules, mc = S.machine;
   const pocketBoxes = S.solve.tools.filter((t) => t.kind === 'EndMill').map((t) => '<label><input type="checkbox" data-pocket="' + t.number + '" ' + (r.pocket_tools.includes(t.number) ? 'checked' : '') + '> T' + t.number + '</label>').join(' ');
   $('#tab-tools').innerHTML =
-    '<button class="primary toolmgr-btn" data-toolmgr="">⤢ Pop out · Manage Tools (T1–T16, T111)</button>' +
+    '<button class="primary toolmgr-btn" data-toolmgr="">⤢ Pop out · Tool Library (Tools and Rules)</button>' +
     '<div class="card tools-card"><h4 data-toolmgr="" class="clickable" title="Open the Tool Library manager">Tools · ' + esc(S.library ? S.library.material : '') + ' <span class="muted small">' + (units === 'in' ? 'in · in/min' : 'mm · mm/min') + ' ⤢</span></h4><div style="overflow:auto"><table class="clickrows"><tr><th>#</th><th>Tool</th><th>Ø</th><th>RPM</th><th>Feed</th><th>Plunge</th><th>Pocket ↓</th><th>Cut-out ↓</th></tr>' + rows + '</table></div>' +
     '<p class="muted">Library: ' + esc(S.tools_file || 'built-in T1–T3') + '. Click a tool or the title to edit the whole rack.</p></div>' +
-    '<div class="card"><h4>Rules</h4><div class="kv">' +
-    '<label>Cut-out tool</label><select data-set="rules.profile_tool">' + S.solve.tools.filter((t) => t.kind === 'EndMill').map((t) => '<option value="' + t.number + '"' + (t.number === r.profile_tool ? ' selected' : '') + '>T' + t.number + ' ' + esc(t.name) + '</option>').join('') + '</select>' +
-    '<label>Pocket tools (biggest that fits wins)</label><span>' + pocketBoxes + '</span>' +
-    '<label>Into spoilboard (mm)</label>' + num('rules.cut_through', r.cut_through, 0.05) +
-    '<label>Tabs per part</label>' + num('rules.tabs', r.tabs, 1) +
-    '<label>Tab length (mm)</label>' + num('rules.tab_length', r.tab_length, 0.5) +
-    '<label>Tab thickness (mm)</label>' + num('rules.tab_thickness', r.tab_thickness, 0.1) +
-    '<label>Ramp angle (°)</label>' + num('rules.ramp_angle', r.ramp_angle, 0.5) +
-    '<label>Finish pass, wide pockets (mm)</label>' + num('rules.finish_pass', r.finish_pass, 0.05) +
-    '</div></div>' +
+    '<p class="muted small">Cut-out and pocket tool rules are on the <b>Rules</b> tab of the Tool Library pop-out.</p>' +
     '<div class="card"><h4>Machine · ' + esc(mc.name) + ' ATC</h4><div class="kv">' +
     '<label>Safe Z (mm)</label>' + num('machine.safe_z', mc.safe_z, 0.5) +
     '<label>Plunge gap (mm)</label>' + num('machine.plunge_gap', mc.plunge_gap, 0.5) +
@@ -611,6 +602,7 @@ function setState(st, { refit = false } = {}) {
   if (activeSheet >= S.sheet_defs.length) activeSheet = 0;
   if (selected && !partByName(selected)) selected = null;
   buildSheets(); buildParts(); buildPaths(); renderAll();
+  refreshRulesTab();
   setupSim(activeSheet, true);
   if (refit) setView('iso');
 }
@@ -1495,3 +1487,50 @@ async function tliImport(mode) {
 $('#tli-merge').onclick = () => tliImport('merge');
 $('#tli-replace').onclick = () => tliImport('replace');
 document.addEventListener('click', (e) => { if (e.target && e.target.id === 'tm-import-link') { e.preventDefault(); $('#tm-import').click(); } });
+
+// ------------------------------------------------------------ tool library tabs ----
+const tmTab = { cur: 'tools' };
+function renderRulesTab() {
+  if (!S || !S.rules) return;
+  const r = S.rules;
+  const ends = S.solve.tools.filter((t) => t.kind === 'EndMill');
+  const pocketBoxes = ends.map((t) => '<label><input type="checkbox" data-pocket="' + t.number + '" ' + (r.pocket_tools.includes(t.number) ? 'checked' : '') + '> T' + t.number + ' ' + esc(t.name) + '</label>').join('');
+  $('#tm-rules').innerHTML =
+    '<p class="tm-help">ChipCAM picks the best tool for each cut automatically (for pockets, dados and rabbets, the biggest pocket tool that fits), which saves CAM setup time. You can override its choice here for each type of cut.</p>' +
+    '<div class="card"><h4>Rules · this job</h4><div class="kv">' +
+    '<label>Cut-out (profile) tool</label><select data-set="rules.profile_tool">' + ends.map((t) => '<option value="' + t.number + '"' + (t.number === r.profile_tool ? ' selected' : '') + '>T' + t.number + ' ' + esc(t.name) + '</option>').join('') + '</select>' +
+    '<label>Pocket, dado and rabbet tools (biggest that fits wins)</label><span class="tm-pockets">' + pocketBoxes + '</span>' +
+    '<label>Into spoilboard (mm)</label>' + num('rules.cut_through', r.cut_through, 0.05) +
+    '<label>Tabs per part</label>' + num('rules.tabs', r.tabs, 1) +
+    '<label>Tab length (mm)</label>' + num('rules.tab_length', r.tab_length, 0.5) +
+    '<label>Tab thickness (mm)</label>' + num('rules.tab_thickness', r.tab_thickness, 0.1) +
+    '<label>Ramp angle (°)</label>' + num('rules.ramp_angle', r.ramp_angle, 0.5) +
+    '<label>Finish pass, wide pockets (mm)</label>' + num('rules.finish_pass', r.finish_pass, 0.05) +
+    '</div><p class="muted small">Rules are saved with this job\'s .cam.json, next to the design, as before. Holes: ChipCAM has no drilling operations yet.</p></div>';
+}
+function refreshRulesTab() { if (tmTab.cur === 'rules' && $('#dlg-tools').open) renderRulesTab(); }
+function setTmTab(t) {
+  tmTab.cur = t;
+  $$('[data-tmtab]').forEach((b) => b.classList.toggle('active', b.dataset.tmtab === t));
+  $('#tm-rules').hidden = t !== 'rules';
+  $('#dlg-tools .tm-scroll').hidden = t !== 'tools';
+  $('#dlg-tools .tm-foot').hidden = t !== 'tools';
+  if (t === 'rules') renderRulesTab();
+}
+$$('[data-tmtab]').forEach((b) => b.onclick = () => setTmTab(b.dataset.tmtab));
+async function rulesChange(e) {
+  const el = e.target;
+  const body = {};
+  if (el.dataset.pocket) {
+    const list = $$('#tm-rules [data-pocket]').filter((x) => x.checked).map((x) => Number(x.dataset.pocket));
+    if (!list.length) { toast('Keep at least one pocket tool', true); renderRulesTab(); return; }
+    body.rules = { pocket_tools: list };
+  } else if (el.dataset.set) {
+    const path = el.dataset.set.split('.');
+    let o = body;
+    for (let i = 0; i < path.length - 1; i++) o = o[path[i]] = o[path[i]] || {};
+    o[path[path.length - 1]] = Number(el.value);
+  } else return;
+  try { setState(await api('/api/settings', body)); renderRulesTab(); renderTools(); toast('Rules saved · recalculated'); } catch (err) { toast(esc(err.message), true); }
+}
+$('#tm-rules').addEventListener('change', rulesChange);

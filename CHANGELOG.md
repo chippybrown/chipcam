@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tool Library pop-out: new **Tools** and **Rules** tabs; the cut rules moved out of the side panel into the Rules tab.
+- README: project status note (early, few cuts tested, verify toolpaths and simulation before cutting).
 - README and INSTALL.txt: new "Getting the SolidCraft plugin" instructions (install, approving the plugin's permissions, the ChipCAM button, manual install, troubleshooting). The download now includes `chipcam-plugin.zip` for approving the plugin through SolidCraft.
 
 ## 0.5.1 - 2026-12-13

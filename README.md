@@ -9,10 +9,13 @@ Open-source CAM companion for [SolidCraft](https://solidcraft.app) CAD. You draw
 
 Your SolidCraft design is never changed. ChipCAM reads the `.sc` file through `solidcraft-cli` and does not save to it. All CAM work goes into a companion file next to the design, `<design>.cam.json`. That file holds sheet layout, rotations, flips, excluded parts, feeds and machine settings. When you change the design and re-import, your layout and tooling stay in place, because they are keyed by part name.
 
+> **Project status:** ChipCAM is early. It has been tested on only a few cuts so far, and features are being added as we build our own cabinets. Always check the toolpaths and the simulation before cutting.
+
 ![Nested 48x96 sheet layout](docs/screenshots/01-sheet-layout.png)
 ![Toolpaths, iso view](docs/screenshots/02-toolpaths-iso.png)
 ![Cut simulation](docs/screenshots/03-simulation.png)
-![Tool library](docs/screenshots/04-tool-library.png)
+![Tool library, Tools tab](docs/screenshots/04-tool-library.png)
+![Tool library, Rules tab](docs/screenshots/05-tool-rules.png)
 
 ## What v1 does (2.5D sheet goods)
 
@@ -101,6 +104,12 @@ target/release/chipcam export "My Cabinet.sc" --out nc/
 On Windows, `cargo build --release` makes `target\release\chipcam.exe`. The SolidCraft plugin is built with `solidcraft-bridge/build.sh` (needs the `wasm32-unknown-unknown` target and `wasm-tools`).
 
 How `solidcraft-cli` is found, in order: `--cli`, then `SOLIDCRAFT_CLI`, then `PATH`, then the usual SolidCraft install folders on Windows.
+
+## Automatic tool selection
+
+ChipCAM picks the best tool for each cut automatically, to speed up CAM setup. For pockets, dados and rabbets it uses the biggest allowed flat end mill that fits, and clears corners the big bit can't reach with the next smaller one. The cut-out tool and the pocket tools it may choose from are set on the **Rules** tab of the Tool Library pop-out, where you can override the choice for each type of cut. The Tool Library pop-out has two tabs: **Tools** (the bits, with Import and Export) and **Rules**.
+
+Rules are saved with the job, in the `<design>.cam.json` file next to the design, as before. The tool library file format is unchanged.
 
 ## Tool libraries
 

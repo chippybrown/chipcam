@@ -155,3 +155,14 @@ dialog.toolmgr[open] { display: flex; }
 #btn-arrange.on { background: #b45309; border-color: #f59e0b; color: #fff; font-weight: 600; }
 .part-row .pbtns button.plock { padding: 1px 4px; }
 .part-row .pbtns button.plock.locked { background: #7f1d1d; border-color: #ef4444; }
+
+/* Tool Library pop-out: Tools / Rules tabs, resizable */
+dialog.toolmgr { resize: both; min-width: 520px; min-height: 320px; }
+.tm-tabs { display: flex; gap: 4px; padding: 6px 14px 0; border-bottom: 1px solid #2b3340; }
+.tm-tabs button { background: transparent; border: 1px solid transparent; border-bottom: none; color: inherit; padding: 5px 16px; cursor: pointer; border-radius: 6px 6px 0 0; }
+.tm-tabs button.active { background: #232a35; border-color: #2b3340; font-weight: 600; }
+.tm-rules { overflow: auto; padding: 12px 14px; flex: 1; }
+.tm-rules .kv { max-width: 760px; }
+.tm-pockets { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tm-help { background: #1d2633; border-left: 3px solid #4c8bf5; padding: 8px 10px; margin: 0 0 10px; }
+.tm-rules .kv { grid-template-columns: 300px minmax(0, 1fr); max-width: 900px; }

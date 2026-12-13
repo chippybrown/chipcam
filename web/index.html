@@ -96,7 +96,9 @@
     <div><h3>Tool Library <span class="muted" id="tm-file">· chipcam-tools.json</span></h3><div id="tm-sub" class="muted"></div></div>
     <div class="tm-actions"><span id="tm-units" class="tm-units" title="Units shown and edited in the Tool Library (saved to the file as mm either way)"><button type="button" data-tmu="mm">mm</button><button type="button" data-tmu="in">in</button></span><button id="tm-add" title="Add another tool number">+ Add Tool #</button><button id="tm-import" title="Import a tool library from a JSON file (ChipCAM or Fusion 360 export)">Import…</button><button id="tm-export" title="Download the tool library as chipcam-tools.json">Export</button><button id="tm-cancel">Cancel</button><button id="tm-save" class="primary" disabled>Save Tool Library</button><button id="tm-close" class="x" title="Close (Esc)">×</button></div>
   </div>
+  <div class="tm-tabs"><button type="button" data-tmtab="tools" class="active">Tools</button><button type="button" data-tmtab="rules">Rules</button></div>
   <div id="tm-err" class="tm-err"></div>
+  <div id="tm-rules" class="tm-rules" hidden></div>
   <div class="tm-scroll"><table class="tm-table" id="tm-table"><thead id="tm-head"></thead><tbody id="tm-body"></tbody></table></div>
   <div class="muted small tm-foot">Save writes the file (the first save keeps a copy as chipcam-tools.json.bak) and recalculates the toolpaths. Pass depth is the pocket step; Cut-out pass is this job's profile step (kept in the .cam.json). Hover a tool number to see where its feeds come from.</div>
 </dialog>
