@@ -1438,12 +1438,17 @@ pub const ARC_MIN_STEPS: usize = 4;
 pub const ARC_MAX_RADIUS_MM: f64 = 2000.0;
 const ARC_MAX_POINTS: usize = 4096;
 
+/// The longest comment of the readable program, characters.
+pub const NOTE_MAX: usize = 72;
+
 /// The program being written, a line at a time, spelled as `syntax` says.
 pub(crate) struct Out<'a> {
     pub(crate) g: String,
     pub(crate) syntax: &'a crate::setup::Syntax,
     /// The last line number written.
     pub(crate) n: u32,
+    /// Write comments and pause messages; off, only code.
+    pub(crate) comments: bool,
 }
 
 impl Out<'_> {
@@ -1460,6 +1465,9 @@ impl Out<'_> {
     /// dropped: GRBL has no nested comments, and would read what follows the first `)` as code.
     pub(crate) fn comment(&mut self, text: &str) {
         use crate::setup::Comment;
+        if !self.comments {
+            return;
+        }
         let text = comment_text(text);
         match self.syntax.comment {
             Comment::Paren => self.g.push_str(&format!("( {text} )\n")),
@@ -1471,7 +1479,9 @@ impl Out<'_> {
         use crate::setup::Pause;
         match self.syntax.pause {
             Pause::MsgM0 => {
-                self.g.push_str(&format!("(MSG, {})\n", comment_text(msg)));
+                if self.comments {
+                    self.g.push_str(&format!("(MSG, {})\n", comment_text(msg)));
+                }
                 self.line("M0");
             }
             Pause::M117M0 => {
@@ -1479,6 +1489,34 @@ impl Out<'_> {
                 self.line("M0");
             }
         }
+    }
+    /// A blank line, in the readable program.
+    pub(crate) fn blank(&mut self) {
+        if self.comments {
+            self.g.push('\n');
+        }
+    }
+    /// A comment of the readable program: plain ASCII, no characters a controller reads as code
+    /// inside a comment, and no longer than a controller's comfortable comment.
+    pub(crate) fn note(&mut self, text: &str) {
+        // Letters, digits and a few marks only: brackets, %, ;, quotes and the like are read as code by some controllers.
+        let clean: String = text
+            .replace('"', "in")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | ',' | ':' | '-' | '_' | '/' | '+' | '=' | '*') { c } else { ' ' })
+            .collect();
+        let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+        let clean: String = clean.chars().take(NOTE_MAX).collect();
+        if !clean.is_empty() {
+            self.comment(clean.trim_end());
+        }
+    }
+    /// Spindle (and coolant) off: `M9` first when there is coolant.
+    fn stop_spindle(&mut self, coolant: bool) {
+        if coolant {
+            self.line("M9");
+        }
+        self.line("M5");
     }
     /// Wait `s` seconds, written with `places` decimals.
     fn dwell(&mut self, s: f64, places: usize) {
@@ -1497,7 +1535,7 @@ fn comment_text(text: &str) -> String {
 fn spindle_on(out: &mut Out, rpm: f64, post: &crate::setup::Post) {
     let atc = out.syntax.atc;
     // The ATC dialect writes the speed first, as the shop's Masso post does.
-    out.line(&if atc { format!("S{rpm:.0} M3") } else { format!("M3 S{rpm:.0}") });
+    out.line(&if out.syntax.speed_first { format!("S{rpm:.0} M3") } else { format!("M3 S{rpm:.0}") });
     match post.spindle_start {
         // An M0 for the spindle would stop an unattended ATC program: wait instead.
         crate::setup::SpindleStart::Pause if atc => {
@@ -1527,14 +1565,62 @@ pub fn job_gcode_post(ops: &[Operation], title: &str, post: &crate::setup::Post,
     job_gcode_notes(ops, title, post, only_tool, &[])
 }
 
+/// The centre of the arc from `from` to `to` of radius `r` (negative: more than a half circle), as a
+/// controller reads `G2`/`G3 ... R`. `None` when the radius is too short to reach.
+pub fn arc_centre(from: [f64; 2], to: [f64; 2], r: f64, ccw: bool) -> Option<[f64; 2]> {
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    let d = dx.hypot(dy);
+    if d < 1e-12 {
+        return None;
+    }
+    let h2 = r * r - d * d / 4.0;
+    // A radius a hair too short (rounding in the program) is a half circle.
+    let h = if h2 < 0.0 { if h2 > -1e-6 * r * r { 0.0 } else { return None } } else { h2.sqrt() };
+    let side = if ccw == (r > 0.0) { 1.0 } else { -1.0 };
+    Some([from[0] + dx / 2.0 - side * h * dy / d, from[1] + dy / 2.0 + side * h * dx / d])
+}
+
+/// The dust collector off, after the spindle has stopped.
+fn dust_off(out: &mut Out, post: &crate::setup::Post) {
+    if let Some(d) = &post.dust {
+        match &d.note {
+            None => {
+                out.comment("dust collector off");
+                out.line(&d.off);
+            }
+            Some(why) => out.comment(&format!("dust collector off skipped: {why} - {} not written", d.off)),
+        }
+    }
+}
+
+/// Park the tool at the park position, at the clearance height (the caller has lifted to it).
+fn park(out: &mut Out, post: &crate::setup::Post, p: usize, u: &dyn Fn(f64) -> f64) {
+    if let Some(at) = post.park {
+        out.comment("park");
+        out.line(&format!("G0 X{:.p$} Y{:.p$}", u(at[0]), u(at[1])));
+    }
+}
+
+/// The `R` of an arc from `from` to `to` about `centre`: the radius, negative for an arc of more than a
+/// half circle (the convention of the NIST RS274 G-code and every controller that reads `R`).
+fn arc_radius_signed(from: [f64; 3], to: [f64; 3], centre: [f64; 2], ccw: bool) -> f64 {
+    let r = (from[0] - centre[0]).hypot(from[1] - centre[1]);
+    let a0 = (from[1] - centre[1]).atan2(from[0] - centre[0]);
+    let a1 = (to[1] - centre[1]).atan2(to[0] - centre[0]);
+    let sweep = if ccw { a1 - a0 } else { a0 - a1 }.rem_euclid(std::f64::consts::TAU);
+    if sweep > std::f64::consts::PI + 1e-9 { -r } else { r }
+}
+
 /// [`job_gcode_post`] with `notes` (warnings, say) as comments at the top, before the title.
 pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post, only_tool: Option<&str>, notes: &[String]) -> String {
     use crate::setup::{ToolChange, Units, ZZero};
     let inch = post.units == Units::Inch;
+    // Decimal places of a coordinate; a millimetre clearance height keeps three.
+    let p = post.syntax.places;
     // Lengths and feeds in the program's units.
     let u = |v: f64| if inch { v / 25.4 } else { v };
     let feed = |v: f64| if inch { format!("{:.1}", v / 25.4) } else { format!("{v:.0}") };
-    let safe = if inch { format!("{:.4}", u(post.safe_z)) } else { format!("{:.3}", post.safe_z) };
+    let safe = if inch { format!("{:.p$}", u(post.safe_z)) } else { format!("{:.1$}", post.safe_z, p.min(3)) };
     let zero = match post.z_zero {
         ZZero::Surface => "top of stock",
         ZZero::Bed => "machine bed",
@@ -1544,10 +1630,20 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
         ZZero::Bed => "machine bed",
     };
     let ops: Vec<&Operation> = ops.iter().filter(|o| only_tool.is_none_or(|t| o.tool.name() == t)).collect();
-    let mut out = Out { g: String::new(), syntax: &post.syntax, n: 0 };
+    let mut out = Out { g: String::new(), syntax: &post.syntax, n: 0, comments: post.comments };
     if post.syntax.percent {
         out.g.push_str("%\n");
     }
+    if let Some(n) = post.syntax.program_number {
+        out.g.push_str(&format!("O{n:04}\n"));
+    }
+    if let Some(r) = &post.readable {
+        for l in &r.header {
+            out.note(l);
+        }
+        out.blank();
+    }
+    let coolant = post.coolant.on_code();
     for n in notes {
         out.comment(n);
     }
@@ -1584,9 +1680,21 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
         } else {
             out.line(&format!("{units} G90 G17"));
         }
+        if let Some(safety) = post.syntax.safety_line {
+            out.line(safety);
+        }
         out.line(&format!("G0 Z{safe}"));
         if let Some(h) = post.home {
-            out.line(&format!("G0 X{:.4} Y{:.4}", u(h[0]), u(h[1])));
+            out.line(&format!("G0 X{:.p$} Y{:.p$}", u(h[0]), u(h[1])));
+        }
+    }
+    if let Some(d) = &post.dust {
+        match &d.note {
+            None => {
+                out.comment("dust collector on");
+                out.line(&d.on);
+            }
+            Some(why) => out.comment(&format!("dust collector on skipped: {why} - {} not written", d.on)),
         }
     }
     // Each tool in running order, for the ATC's preload of the next.
@@ -1601,6 +1709,8 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
     let mut tool_no = 0;
     // The speed last set, in whole rpm as written.
     let mut speed = f64::NAN;
+    // The part the readable program last said it was cutting.
+    let mut last_part: Option<String> = None;
     for o in &ops {
         let name = o.tool.name();
         let rpm = o.tool.rpm.round();
@@ -1612,6 +1722,14 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
         }
         if current.as_deref() != Some(name.as_str()) {
             tool_no += 1;
+            if post.readable.is_some() {
+                out.blank();
+                let what = if current.is_some() || post.syntax.atc { "TOOL CHANGE" } else { "FIRST TOOL" };
+                match o.tool.number {
+                    Some(n) => out.note(&format!("{what}: T{n} {name}")),
+                    None => out.note(&format!("{what}: {name}")),
+                }
+            }
             if current.is_some() || post.syntax.atc {
                 if post.syntax.atc {
                     // Z home, spindle off and, between tools, the optional stop (M1).
@@ -1619,13 +1737,13 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
                         out.line("G28 G91 Z0.");
                         out.line("G90");
                     }
-                    out.line("M5");
+                    out.stop_spindle(coolant.is_some());
                     if current.is_some() && post.tool_change == ToolChange::M6 {
                         out.line("M1");
                     }
                 } else {
                     out.line(&format!("G0 Z{safe}"));
-                    out.line("M5");
+                    out.stop_spindle(coolant.is_some());
                 }
                 if current.is_some() && post.tool_change == ToolChange::Pause {
                     let msg = format!("change to the {name}, re-zero Z on the {rezero}, then resume");
@@ -1663,6 +1781,9 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
                         if post.syntax.tool_offset {
                             out.line(&format!("G43 H{number}"));
                         }
+                        if post.pause_after_change && current.is_some() {
+                            out.pause(&format!("Tool {number} loaded: check it, then resume"));
+                        }
                     }
                 }
                 None => {
@@ -1676,15 +1797,34 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
             if post.syntax.atc {
                 out.line("G54");
             }
+            if let Some(code) = coolant {
+                out.line(code);
+            }
             speed = rpm;
             current = Some(name);
         }
         out.comment(&format!("-- {} --", o.name));
+        let notes = post.readable.as_ref().and_then(|r| r.ops.iter().find(|n| n.op == o.name));
+        if let Some(n) = notes {
+            for l in &n.lines {
+                out.note(l);
+            }
+        }
         let dwell = if o.dwell_s > 0.0 { Some(o.dwell_s) } else { None };
         for (i, pass) in o.passes.iter().enumerate() {
             let Some(first) = pass.start() else { continue };
+            if let Some(Some(pn)) = notes.and_then(|n| n.passes.get(i)) {
+                if last_part.as_deref() != Some(pn.part.as_str()) {
+                    out.blank();
+                    if last_part.is_some() {
+                        out.note(&format!("Move to next part: {}", pn.part));
+                    }
+                    out.note(&pn.text);
+                    last_part = Some(pn.part.clone());
+                }
+            }
             out.line(&format!("G0 Z{safe}"));
-            out.line(&format!("G0 X{:.4} Y{:.4}", u(first[0]), u(first[1])));
+            out.line(&format!("G0 X{:.p$} Y{:.p$}", u(first[0]), u(first[1])));
             let mut at = [first[0], first[1], post.safe_z];
             out.comment(&format!("pass {}", i + 1));
             let mut k = 0;
@@ -1694,13 +1834,13 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
                 k += 1;
                 if k == 1 {
                     if m.rapid {
-                        out.line(&format!("G0 Z{:.4}", u(q[2])));
+                        out.line(&format!("G0 Z{:.p$}", u(q[2])));
                     } else {
                         // Rapid down to the plunge gap (Z2), then feed in.
                         if let Some(z2) = post.plunge_z.filter(|z2| q[2] < *z2 && *z2 < post.safe_z) {
-                            out.line(&format!("G0 Z{:.4}", u(z2)));
+                            out.line(&format!("G0 Z{:.p$}", u(z2)));
                         }
-                        out.line(&format!("G1 Z{:.4} F{}", u(q[2]), feed(o.tool.plunge_feed)));
+                        out.line(&format!("G1 Z{:.p$} F{}", u(q[2]), feed(o.tool.plunge_feed)));
                     }
                     at = q;
                     continue;
@@ -1712,26 +1852,39 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
                         std::iter::once(at).chain(pass.moves[k - 1..].iter().take_while(|m| !m.rapid).take(ARC_MAX_POINTS).map(|m| m.to)).collect();
                     if let Some((e, c, ccw)) = fit_arc(&run, ARC_TOLERANCE_MM, ARC_MIN_STEPS, ARC_MAX_RADIUS_MM) {
                         let end = run[e];
-                        out.line(&format!(
-                            "{} X{:.4} Y{:.4} Z{:.4} I{:.4} J{:.4} F{}",
-                            if ccw { "G3" } else { "G2" },
-                            u(end[0]),
-                            u(end[1]),
-                            u(end[2]),
-                            u(c[0] - at[0]),
-                            u(c[1] - at[1]),
-                            feed(o.tool.feed)
-                        ));
+                        let g = if ccw { "G3" } else { "G2" };
+                        // A whole circle (it ends where it began) has no radius form.
+                        let whole = (end[0] - at[0]).hypot(end[1] - at[1]) < 1e-9;
+                        if post.syntax.arc_radius && !whole {
+                            out.line(&format!(
+                                "{g} X{:.p$} Y{:.p$} Z{:.p$} R{:.p$} F{}",
+                                u(end[0]),
+                                u(end[1]),
+                                u(end[2]),
+                                u(arc_radius_signed(at, end, c, ccw)),
+                                feed(o.tool.feed)
+                            ));
+                        } else {
+                            out.line(&format!(
+                                "{g} X{:.p$} Y{:.p$} Z{:.p$} I{:.p$} J{:.p$} F{}",
+                                u(end[0]),
+                                u(end[1]),
+                                u(end[2]),
+                                u(c[0] - at[0]),
+                                u(c[1] - at[1]),
+                                feed(o.tool.feed)
+                            ));
+                        }
                         k += e - 1;
                         at = end;
                         continue;
                     }
                 }
                 if m.rapid {
-                    out.line(&format!("G0 X{:.4} Y{:.4} Z{:.4}", u(q[0]), u(q[1]), u(q[2])));
+                    out.line(&format!("G0 X{:.p$} Y{:.p$} Z{:.p$}", u(q[0]), u(q[1]), u(q[2])));
                 } else {
                     let f = if vertical_down { o.tool.plunge_feed } else { o.tool.feed };
-                    out.line(&format!("G1 X{:.4} Y{:.4} Z{:.4} F{}", u(q[0]), u(q[1]), u(q[2]), feed(f)));
+                    out.line(&format!("G1 X{:.p$} Y{:.p$} Z{:.p$} F{}", u(q[0]), u(q[1]), u(q[2]), feed(f)));
                     if let (Some(s), true) = (dwell, vertical_down && o.tool.kind == ToolKind::Drill) {
                         let deepest_of_pass = pass.moves.iter().map(|m| m.to[2]).fold(f64::MAX, f64::min);
                         if (q[2] - deepest_of_pass).abs() < 1e-9 {
@@ -1745,17 +1898,37 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
     }
     if post.syntax.atc {
         // Spindle off, Z home, then X and Y home, as massoERBv04's end of program.
-        out.line("M5");
+        out.stop_spindle(coolant.is_some());
+        dust_off(&mut out, post);
         out.line("G28 G91 Z0.");
         out.line("G90");
-        out.line("G28 G91 X0. Y0.");
-        out.line("G90");
+        park(&mut out, post, p, &u);
+        if post.return_home {
+            out.line("G28 G91 X0. Y0.");
+            out.line("G90");
+        }
     } else {
         out.line(&format!("G0 Z{safe}"));
-        out.line("M5");
-        if let (Some(h), true) = (post.home, post.return_home) {
-            out.line(&format!("G0 Z{:.4}", u(h[2].max(post.safe_z))));
-            out.line(&format!("G0 X{:.4} Y{:.4}", u(h[0]), u(h[1])));
+        out.stop_spindle(coolant.is_some());
+        dust_off(&mut out, post);
+        park(&mut out, post, p, &u);
+        if post.syntax.park_g28 {
+            // The machine's own home, by G28 through the current position.
+            if post.return_home {
+                out.line("G91 G28 Z0.");
+                out.line("G90");
+                out.line("G91 G28 X0. Y0.");
+                out.line("G90");
+            }
+        } else if let (Some(h), true) = (post.home, post.return_home) {
+            out.line(&format!("G0 Z{:.p$}", u(h[2].max(post.safe_z))));
+            out.line(&format!("G0 X{:.p$} Y{:.p$}", u(h[0]), u(h[1])));
+        }
+    }
+    if let Some(r) = &post.readable {
+        out.blank();
+        for l in &r.footer {
+            out.note(l);
         }
     }
     if let Some(end) = post.syntax.end {
@@ -1765,7 +1938,7 @@ pub fn job_gcode_notes(ops: &[Operation], title: &str, post: &crate::setup::Post
         out.g.push_str("%\n");
     }
     let e = crate::estimate::estimate(&out.g, &post.syntax, crate::estimate::RAPID);
-    let mut note = Out { g: String::new(), syntax: &post.syntax, n: 0 };
+    let mut note = Out { g: String::new(), syntax: &post.syntax, n: 0, comments: post.comments };
     note.comment(&e.text());
     out.g.insert_str(estimate_at, &note.g);
     out.g

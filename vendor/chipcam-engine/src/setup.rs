@@ -292,6 +292,32 @@ pub struct MachineSetup {
     /// The controller the G-code is written for. Setups from before it existed: GRBL.
     #[serde(default)]
     pub dialect: Dialect,
+    /// Coolant (or dust-shoe mist) on while cutting: `M7` or `M8`, then `M9` before the spindle stops.
+    #[serde(default)]
+    pub coolant: Coolant,
+}
+
+/// Coolant output. Off writes none of M7, M8 or M9.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Coolant {
+    #[default]
+    Off,
+    /// `M7`
+    Mist,
+    /// `M8`
+    Flood,
+}
+
+impl Coolant {
+    /// The code that turns it on, if any.
+    pub fn on_code(self) -> Option<&'static str> {
+        match self {
+            Coolant::Off => None,
+            Coolant::Mist => Some("M7"),
+            Coolant::Flood => Some("M8"),
+        }
+    }
 }
 
 impl Setup {
@@ -332,6 +358,7 @@ impl Default for MachineSetup {
             spindle_delay_s: 0.0,
             spindle_start: None,
             dialect: Dialect::Grbl,
+            coolant: Coolant::Off,
         }
     }
 }
@@ -519,8 +546,61 @@ pub struct Post {
     pub plunge_z: Option<f64>,
     /// Write a run of moves along a circle as one arc (G2/G3) rather than many short lines.
     pub arcs: bool,
+    /// Coolant while cutting (`M7`/`M8` on, `M9` off).
+    pub coolant: Coolant,
+    /// Park the tool here (machine X, Y, mm) at the clearance height when the program is done.
+    pub park: Option<[f64; 2]>,
+    /// Stop for the operator after each automatic tool change (to check the new tool).
+    pub pause_after_change: bool,
+    /// Dust collector or vacuum: on before the first cut, off after the spindle stops.
+    pub dust: Option<Dust>,
+    /// Write comments (and the messages shown at pauses). Off: the program is code only.
+    pub comments: bool,
+    /// Human-readable output: a header block, section comments, a comment for each part and
+    /// operation, and a footer. `None`: the compact program (only the plain operation comments).
+    pub readable: Option<Readable>,
     /// How the controller wants it spelled: comments, pauses, dwells, line numbers.
     pub syntax: Syntax,
+}
+
+/// What the readable program says about the job, worked out by the caller (it knows the parts).
+/// Each line is written as a comment in the controller's own syntax, cleaned of characters
+/// controllers reject and cut to a sensible length.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Readable {
+    /// The block at the top: job, date, post, sheet, material, tools, estimate, units.
+    pub header: Vec<String>,
+    /// The block at the end of the program.
+    pub footer: Vec<String>,
+    /// What to say about each operation (by its name) and its passes.
+    pub ops: Vec<OpNotes>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OpNotes {
+    /// The operation's name, as in the operation list.
+    pub op: String,
+    /// Written after the operation's own `-- name --` comment: type, depth, passes, tabs.
+    pub lines: Vec<String>,
+    /// For each pass, the part it cuts (empty: none known).
+    pub passes: Vec<Option<PassNote>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PassNote {
+    /// The part's name: a change of it between passes is a move to the next part.
+    pub part: String,
+    /// "Part 3 of 12: Left Side"
+    pub text: String,
+}
+
+/// The dust collector's codes, written as given (`M64 P1`). With a `note` the controller can't do it:
+/// the program says so in a comment instead.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dust {
+    pub on: String,
+    pub off: String,
+    pub note: Option<String>,
 }
 
 /// The parts of a G-code program that differ between controllers. The writer reads only this.
@@ -549,6 +629,20 @@ pub struct Syntax {
     /// T.. M6 at a tool change with the next tool preloaded, G54 after the spindle starts, a
     /// spindle wait in place of M0 pauses, and a G28 park before M30.
     pub atc: bool,
+    /// Decimal places of every coordinate (4: `X12.3457`).
+    pub places: usize,
+    /// Write a run of cutting moves along a circle as `G2`/`G3` with a radius (`R`) rather than the
+    /// centre's offsets (`I` `J`). A whole circle has no radius form and keeps `I` `J`.
+    pub arc_radius: bool,
+    /// The spindle speed before `M3` (`S18000 M3`) rather than after (`M3 S18000`). The ATC does it too.
+    pub speed_first: bool,
+    /// A line of modal codes right after the units, to start from a known state (`G54 G40 G49 G80 G94`).
+    pub safety_line: Option<&'static str>,
+    /// The program's number (Fanuc's `O1000`), written first, after the leading `%`.
+    pub program_number: Option<u32>,
+    /// End by parking at the machine's home: `G91 G28 Z0.` then `G91 G28 X0. Y0.` (with a return home),
+    /// rather than moving to the Machine Setup's home position.
+    pub park_g28: bool,
 }
 
 /// The ATC's tool slots. Other tool numbers are written with a warning comment, not refused.
@@ -590,6 +684,12 @@ impl Syntax {
         tool_offset: false,
         extension: "nc",
         atc: false,
+        places: 4,
+        arc_radius: false,
+        speed_first: false,
+        safety_line: None,
+        program_number: None,
+        park_g28: false,
     };
 }
 
@@ -607,10 +707,13 @@ pub enum Dialect {
     LinuxCnc,
     /// Marlin (MPCNC, LowRider).
     Marlin,
+    /// A generic Fanuc-style controller (Fanuc 0i/31i and the many that read its G-code): `%`, an
+    /// `O` program number, numbered lines, G28 parking.
+    Fanuc,
 }
 
 impl Dialect {
-    pub const ALL: [Dialect; 5] = [Dialect::Grbl, Dialect::Mach, Dialect::Masso, Dialect::LinuxCnc, Dialect::Marlin];
+    pub const ALL: [Dialect; 6] = [Dialect::Grbl, Dialect::Mach, Dialect::Masso, Dialect::LinuxCnc, Dialect::Marlin, Dialect::Fanuc];
 
     /// Its name in messages.
     pub fn name(self) -> &'static str {
@@ -620,6 +723,7 @@ impl Dialect {
             Dialect::Masso => "Masso",
             Dialect::LinuxCnc => "LinuxCNC",
             Dialect::Marlin => "Marlin",
+            Dialect::Fanuc => "Fanuc",
         }
     }
 
@@ -634,9 +738,22 @@ impl Dialect {
             Dialect::Mach => Syntax { tool_offset: true, extension: "tap", ..g },
             // G04 P is milliseconds. M6 measures the new tool and sets its offset itself, so no G43.
             // The ATC conventions are the shop's (massoERBv04.cps), see Syntax::atc.
-            Dialect::Masso => Syntax { dwell: Dwell::PMillis, atc: true, ..g },
+            Dialect::Masso => Syntax { dwell: Dwell::PMillis, atc: true, speed_first: true, ..g },
             // M6 loads the tool; G43 H applies its length from the tool table.
             Dialect::LinuxCnc => Syntax { tool_offset: true, end: Some("M2"), extension: "ngc", ..g },
+            // `%` first and last, an O number, N-numbered lines, M6 then G43 H, G4 P in milliseconds, M30, and
+            // the machine's home by G91 G28. The modal line starts it in a known state.
+            Dialect::Fanuc => Syntax {
+                dwell: Dwell::PMillis,
+                line_numbers: true,
+                percent: true,
+                tool_offset: true,
+                places: 3,
+                safety_line: Some("G54 G40 G49 G80 G94"),
+                program_number: Some(1000),
+                park_g28: true,
+                ..g
+            },
             // ; comments, M117 messages, G4 P in milliseconds, one command a line, no M6 or M30.
             Dialect::Marlin => Syntax {
                 comment: Comment::Semicolon,
@@ -713,6 +830,12 @@ impl Post {
             surface_z: 0.0,
             plunge_z: None,
             arcs: true,
+            coolant: Coolant::Off,
+            park: None,
+            pause_after_change: false,
+            dust: None,
+            comments: true,
+            readable: None,
             syntax: Syntax::GRBL,
         }
     }
@@ -749,6 +872,12 @@ impl Post {
                 surface_z: dz,
                 plunge_z: m.plunge_gap.map(|g| g + dz),
                 arcs: true,
+                coolant: m.coolant,
+                park: None,
+                pause_after_change: false,
+                dust: None,
+                comments: true,
+                readable: None,
                 syntax: m.dialect.syntax(),
             },
         }

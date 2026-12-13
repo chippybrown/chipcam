@@ -242,7 +242,7 @@ fn n4(v: f64) -> String {
 /// out; the exporter never sends them here.
 pub fn laser_gcode(ops: &[Operation], title: &str, ls: &LaserSetup, notes: &[String]) -> String {
     let syntax = crate::setup::Syntax::GRBL;
-    let mut out = ops::Out { g: String::new(), syntax: &syntax, n: 0 };
+    let mut out = ops::Out { g: String::new(), syntax: &syntax, n: 0, comments: true };
     let ops: Vec<&Operation> = ops.iter().filter(|o| o.is_laser()).collect();
     for n in notes {
         out.comment(n);
@@ -327,7 +327,7 @@ pub fn laser_gcode(ops: &[Operation], title: &str, ls: &LaserSetup, notes: &[Str
     }
     out.line("M2");
     let e = crate::estimate::estimate(&out.g, &syntax, crate::estimate::RAPID);
-    let mut note = ops::Out { g: String::new(), syntax: &syntax, n: 0 };
+    let mut note = ops::Out { g: String::new(), syntax: &syntax, n: 0, comments: true };
     note.comment(&e.text());
     out.g.insert_str(estimate_at, &note.g);
     out.g
