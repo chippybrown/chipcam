@@ -16,7 +16,12 @@
     <button id="btn-reimport" title="Re-read the design after editing it in SolidCraft; keeps your layout and rules">Re-import</button>
     <button id="btn-autonest" title="Lay every part out again automatically">Auto-Nest</button>
     <button id="btn-arrange" aria-pressed="false" title="Arrange is locked">🔒 Arrange</button>
-    <button id="btn-export" class="primary" title="Write the Masso ATC .nc files beside the .sc file">Export Masso .nc</button>
+    <span id="post-box" class="group" title="The controller the G-code is written for">
+      <select id="post-select" aria-label="Post processor"></select>
+      <button id="btn-post-opts" aria-expanded="false" title="Options for the G-code: park, dust collector, coolant, comments and more">Post options ▾</button>
+    </span>
+    <button id="btn-export" class="primary" title="Write the .nc files beside the .sc file">Export .nc</button>
+    <div id="post-panel" class="hidden" role="dialog" aria-label="Post options"></div>
   </div>
   <div class="group">
     <span class="label">View</span>

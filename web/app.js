@@ -576,7 +576,7 @@ function renderTools() {
     '<div class="card tools-card"><h4 data-toolmgr="" class="clickable" title="Open the Tool Library manager">Tools · ' + esc(S.library ? S.library.material : '') + ' <span class="muted small">' + (units === 'in' ? 'in · in/min' : 'mm · mm/min') + ' ⤢</span></h4><div style="overflow:auto"><table class="clickrows"><tr><th>#</th><th>Tool</th><th>Ø</th><th>RPM</th><th>Feed</th><th>Plunge</th><th>Pocket ↓</th><th>Cut-out ↓</th></tr>' + rows + '</table></div>' +
     '<p class="muted">Library: ' + esc(S.tools_file || 'built-in T1–T3') + '. Click a tool or the title to edit the whole rack.</p></div>' +
     '<p class="muted small">Cut-out and pocket tool rules are on the <b>Rules</b> tab of the Tool Library pop-out.</p>' +
-    '<div class="card"><h4>Machine · ' + esc(mc.name) + ' ATC</h4><div class="kv">' +
+    '<div class="card"><h4>Machine · ' + esc(mc.name) + (S.post && S.post.atc ? ' ATC' : '') + '</h4><div class="kv">' +
     '<label>Safe Z (mm)</label>' + num('machine.safe_z', mc.safe_z, 0.5) +
     '<label>Plunge gap (mm)</label>' + num('machine.plunge_gap', mc.plunge_gap, 0.5) +
     '<label>Spindle wait (s)</label>' + num('machine.spindle_delay_s', mc.spindle_delay_s, 0.5) +
@@ -603,6 +603,7 @@ function setState(st, { refit = false } = {}) {
   if (selected && !partByName(selected)) selected = null;
   buildSheets(); buildParts(); buildPaths(); renderAll();
   refreshRulesTab();
+  renderPost();
   setupSim(activeSheet, true);
   if (refit) setView('iso');
 }
@@ -1534,3 +1535,73 @@ async function rulesChange(e) {
   try { setState(await api('/api/settings', body)); renderRulesTab(); renderTools(); toast('Rules saved · recalculated'); } catch (err) { toast(esc(err.message), true); }
 }
 $('#tm-rules').addEventListener('change', rulesChange);
+
+// ------------------------------------------------------- post processor ----
+// The post picker next to Export and a short list of plain-English options. Each is saved in the
+// job's .cam.json (machine.*); a post skips or comments out what its controller can't do.
+let lastWarmup = 4.5;
+function postOptionsHtml() {
+  const m = S.machine, p = S.post || {};
+  const chk = (key, label, on, extra = '', title = '') => '<label class="opt" title="' + esc(title) + '"><input type="checkbox" data-opt="' + key + '"' + (on ? ' checked' : '') + '> <span>' + label + '</span></label>' + extra;
+  const numIn = (key, v, step = 0.5) => '<input type="number" step="' + step + '" data-optnum="' + key + '" value="' + v + '">';
+  const lineNos = m.line_numbers == null ? !!p.line_numbers : m.line_numbers;
+  const warm = m.spindle_delay_s > 0;
+  if (warm) lastWarmup = m.spindle_delay_s;
+  return '<h4>Post: ' + esc(p.name || '') + (p.tested ? '' : ' <span class="badge warn" title="Only Masso has been run on a real machine">untested</span>') + '</h4>' +
+    '<p class="muted small">' + esc(p.note || '') + (p.tested ? '' : ' Check the G-code in a simulator or with an air cut before cutting.') + '</p>' +
+    chk('park', 'Park the tool when done', m.park, '<div class="sub' + (m.park ? '' : ' off') + '">X ' + numIn('park_x', m.park_x, 10) + ' Y ' + numIn('park_y', m.park_y, 10) + ' mm, at safe Z</div>', 'Go to this spot at the end of the program') +
+    chk('return_home', 'Return to home (machine zero) at the end', m.return_home, '', 'Masso: G28 homing. Others: back to X0 Y0') +
+    chk('warmup', 'Spindle warm-up at the start', warm, '<div class="sub' + (warm ? '' : ' off') + '">wait ' + numIn('spindle_delay_s', warm ? m.spindle_delay_s : lastWarmup, 0.5) + ' s after the spindle starts</div>', 'A pause (G4) so the spindle reaches speed before cutting') +
+    chk('pause_after_tool_change', 'Pause after each tool change', m.pause_after_tool_change, '', 'Stop so you can check the new tool, then resume. A hand-change post (GRBL) already stops.') +
+    chk('dust', 'Dust collector / vacuum on and off', m.dust, '<div class="sub' + (m.dust ? '' : ' off') + '">on <input type="text" data-optstr="dust_on" value="' + esc(m.dust_on) + '" placeholder="M64 P1" size="9"> off <input type="text" data-optstr="dust_off" value="' + esc(m.dust_off) + '" placeholder="M65 P1" size="9">' + (p.dust === false ? '<br><span class="muted">this post has no dust code: written as a comment only</span>' : '') + '</div>', 'On before the first cut, off after the spindle stops. Use the M-code or output your machine wires it to.') +
+    '<label class="opt">Coolant / mist <select data-optsel="coolant"><option value="off"' + (m.coolant === 'off' ? ' selected' : '') + '>off</option><option value="mist"' + (m.coolant === 'mist' ? ' selected' : '') + '>mist (M7)</option><option value="flood"' + (m.coolant === 'flood' ? ' selected' : '') + '>coolant (M8)</option></select></label>' +
+    '<label class="opt">Safe Z height ' + numIn('safe_z', m.safe_z, 0.5) + ' mm</label>' +
+    chk('line_numbers', 'Add line numbers', lineNos, '', 'N10, N20 ...') +
+    chk('comments', 'Include comments', m.comments, '', 'Off: the G-code is code only') +
+    chk('compact', 'Compact output (smaller files)', m.compact, '', 'Off: a header with the tool list, and a comment for each tool change, part and operation. Use compact for very big files.') +
+    '<p class="muted small">Custom posts: put a <code>name.post.json</code> in <code>' + esc(S.posts_dir || '') + '</code> or beside the design.</p>';
+}
+
+function renderPost() {
+  if (!S || !S.posts) return;
+  const sel = $('#post-select');
+  sel.innerHTML = S.posts.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === S.post.id ? ' selected' : '') + '>' + esc(p.name) + (p.tested ? '' : ' (untested)') + '</option>').join('') +
+    (S.posts.some((p) => p.id === S.post.id) ? '' : '<option value="' + esc(S.post.id) + '" selected>' + esc(S.post.name) + '</option>');
+  $('#btn-export').textContent = 'Export .' + S.post.extension;
+  $('#btn-export').title = 'Write ' + S.post.name + ' .' + S.post.extension + ' files beside the .sc file';
+  const panel = $('#post-panel');
+  if (!panel.classList.contains('hidden') && !panel.contains(document.activeElement)) panel.innerHTML = postOptionsHtml();
+}
+
+async function savePost(machine, msg) {
+  try { setState(await api('/api/settings', { machine })); toast(msg || 'Recalculated'); } catch (e) { toast(esc(e.message), true); }
+}
+$('#post-select').onchange = (e) => savePost({ post: e.target.value }, 'Post: ' + e.target.selectedOptions[0].textContent);
+$('#btn-post-opts').onclick = (e) => {
+  e.stopPropagation();
+  const panel = $('#post-panel');
+  const open = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !open);
+  $('#btn-post-opts').setAttribute('aria-expanded', open);
+  if (open) panel.innerHTML = postOptionsHtml();
+};
+document.addEventListener('click', (e) => {
+  const panel = $('#post-panel');
+  if (!panel.classList.contains('hidden') && !panel.contains(e.target) && e.target.id !== 'btn-post-opts') { panel.classList.add('hidden'); $('#btn-post-opts').setAttribute('aria-expanded', 'false'); }
+});
+$('#post-panel').addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.opt) {
+    const k = t.dataset.opt, on = t.checked;
+    if (k === 'warmup') return savePost({ spindle_delay_s: on ? lastWarmup : 0 });
+    return savePost({ [k]: on });
+  }
+  if (t.dataset.optnum) {
+    const v = Number(t.value);
+    if (!Number.isFinite(v)) return;
+    if (t.dataset.optnum === 'spindle_delay_s') lastWarmup = v;
+    return savePost({ [t.dataset.optnum]: v });
+  }
+  if (t.dataset.optstr) return savePost({ [t.dataset.optstr]: t.value.trim() });
+  if (t.dataset.optsel) return savePost({ [t.dataset.optsel]: t.value });
+});

@@ -148,6 +148,16 @@ ChipCAM picks the best tool for each cut automatically, to speed up CAM setup. F
 
 Rules are saved with the job, in the `<design>.cam.json` file next to the design, as before. The tool library file format is unchanged.
 
+## Post processors
+
+ChipCAM writes G-code for **Masso** (the default), **LinuxCNC**, **Mach3/Mach4**, **GRBL** and a **generic Fanuc-style** controller, or a custom post you define in a small JSON file. Pick one next to Export; it is saved in the job's `.cam.json`, and a job with no post is Masso.
+
+> **Only the Masso post has been tested on a real machine.** The others follow each controller's documented conventions but need checking before cutting: run the G-code in a simulator or do an air cut first. Each non-Masso program says so at the top.
+
+**Post options** (plain-English switches next to the picker): park the tool when done, return home, spindle warm-up, pause after a tool change, dust collector on/off (your M-code), coolant/mist, safe Z, line numbers, comments. Each post writes them in its own dialect and comments out anything its controller can't do.
+
+The G-code is **readable by default**: a header (job, date, post, sheet size, material, tool list, estimated time), a heading before each tool change, a comment for each part and operation, and a footer. Switch on **Compact output** for very large files. Details, a sample, the custom post format and the `--post` command line flag are in [docs/post-processors.md](docs/post-processors.md).
+
 ## Tool libraries
 
 ChipCAM uses one tool library, `chipcam-tools.json`, kept in ChipCAM's own data folder: `%LOCALAPPDATA%\ChipCAM\` on Windows, `~/Library/Application Support/ChipCAM/` on macOS, or `~/.local/share/ChipCAM/` on Linux. Nothing in the repository is anyone's personal library.
