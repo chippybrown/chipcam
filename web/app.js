@@ -92,7 +92,27 @@ function fmtTime(s) {
 }
 const sheetOffset = (i) => i * ((S?.sheet?.width ?? 1219.2) + SHEET_GAP);
 const sheetResult = (i) => S?.solve?.sheets?.find((s) => s.index === i);
-const toolInfo = (n) => S?.solve?.tools?.find((t) => t.number === n);
+const toolInfo = (n) => S?.solve?.tools?.find((t) => t.number === n) || reliefTool(n);
+let reliefMode = false;
+function reliefTool(n) {
+  const ops = S?.relief?.result?.ops || [];
+  const o = ops.find((x) => x.tool === n);
+  return o ? { number: n, name: o.tool_name, diameter: o.diameter, kind: o.kind === 'finish' ? 'BallNose' : 'EndMill' } : null;
+}
+function applyReliefView(st) {
+  if (!reliefMode || !st?.relief?.result) return st;
+  const r = st.relief.result;
+  const tools = (r.ops || []).map((o) => ({ number: o.tool, name: o.tool_name, kind: o.kind === 'finish' ? 'BallNose' : 'EndMill', diameter: o.diameter, rpm: 18000, feed: 2000, plunge: 700, pocket_step: 2, profile_step: 3, from_library: false }));
+  return {
+    ...st,
+    design: st.design || 'relief',
+    design_name: st.relief.name || 'relief',
+    sheet: { ...(st.sheet || {}), width: r.width, length: r.length },
+    sheet_defs: [{ thickness: r.thickness }],
+    parts: [],
+    solve: { sheets: [r], tools, warnings: st.relief.warnings || [] },
+  };
+}
 const partByName = (n) => S?.parts?.find((p) => p.name === n);
 
 /** Same rule as project::place_xy on the server. */
@@ -157,8 +177,9 @@ function buildSheets() {
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(width, length, d.thickness)), new THREE.LineBasicMaterial({ color: i === activeSheet ? 0x60a5fa : 0x7a8596 }));
     edge.position.copy(slab.position);
     g.add(edge);
-    const lab = label(`${'Sheet ' + (i + 1)} · ${len(d.thickness, units === 'in' ? 3 : 0)}`, 70, i === activeSheet ? '#93c5fd' : '#cbd5e1');
-    lab.position.set(width / 2, length + 90, 0);
+    const labSize = Math.max(12, Math.min(70, Math.max(width, length) * 0.08));
+    const lab = label(reliefMode ? `${S.design_name || 'Relief'} · ${len(d.thickness, units === 'in' ? 3 : 0)}` : `${'Sheet ' + (i + 1)} · ${len(d.thickness, units === 'in' ? 3 : 0)}`, labSize, i === activeSheet ? '#93c5fd' : '#cbd5e1');
+    lab.position.set(width / 2, length + labSize * 1.3, 0);
     g.add(lab);
     // X0 Y0: the router's origin at the sheet's bottom-left.
     const ax = (dir, col) => g.add(new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0, d.thickness + 0.5), 150, col, 30, 18));
@@ -424,7 +445,9 @@ function sweepMove(k, f0, f1) {
   if (f1 <= f0) return;
   const kind = m[o];
   if ((kind === K.RAPID || kind === K.RETRACT) && m[o + 6] >= m[o + 3]) return;
-  sim.stock.sweep([m[o + 1], m[o + 2], m[o + 3]], [m[o + 4], m[o + 5], m[o + 6]], toolRadius(m[o + 7]), f0, f1);
+  const opName = (sheetResult(sim.sheet)?.move_ops || [])[m[o + 9]] || '';
+  const ball = /finish|ball/i.test(opName) || (toolInfo(m[o + 7])?.kind === 'BallNose');
+  sim.stock.sweep([m[o + 1], m[o + 2], m[o + 3]], [m[o + 4], m[o + 5], m[o + 6]], toolRadius(m[o + 7]), f0, f1, ball);
 }
 
 function carveTo(t) {
@@ -483,7 +506,8 @@ function updateTool() {
 let gcodeLines = [];
 async function loadGcode(i) {
   try {
-    const txt = await api('/api/gcode?sheet=' + i);
+    if (!reliefMode && !sheetResult(i)) { $('#gcode').textContent = ''; return; }
+    const txt = await api(reliefMode ? '/api/relief/gcode' : '/api/gcode?sheet=' + i);
     gcodeLines = String(txt).split('\n');
     const html = gcodeLines.slice(0, 30000).map((l, k) => {
       const c = l.trim().startsWith('(') ? ' c' : '';
@@ -503,7 +527,8 @@ function highlightLine(n) {
 function renderAll() {
   $('#design-name').textContent = S.design_name ? '— ' + S.design_name : '';
   if (S.app) { $('#app-version').textContent = 'v' + S.app.version; document.title = 'ChipCAM ' + S.app.version; }
-  $('#empty').classList.toggle('hidden', !!S.design);
+  $('#empty').classList.toggle('hidden', !!S.design || !!(S.relief && S.relief.result));
+  renderRelief();
   renderSheets(); renderParts(); renderOps(); renderTools(); renderLog(); renderWarnings();
   $('#sim-sheet').innerHTML = S.sheet_defs.map((d, i) => '<option value="' + i + '">Sheet ' + (i + 1) + ' · ' + len(d.thickness, units === 'in' ? 3 : 0) + '</option>').join('');
   $('#sim-sheet').value = String(activeSheet);
@@ -597,7 +622,7 @@ function renderWarnings() {
 
 // ---------------------------------------------------------------- state ----
 function setState(st, { refit = false } = {}) {
-  S = st;
+  S = applyReliefView(st);
   if (S.design !== lockDesign) { lockDesign = S.design; loadPartLocks(); }
   if (activeSheet >= S.sheet_defs.length) activeSheet = 0;
   if (selected && !partByName(selected)) selected = null;
@@ -940,6 +965,14 @@ $('#btn-reimport').onclick = async () => {
 $('#btn-autonest').onclick = async () => { try { setState(await api('/api/autonest', {})); toast('Auto-nested'); } catch (e) { toast(esc(e.message), true); } };
 $('#btn-export').onclick = async () => {
   try {
+    if (reliefMode && S?.relief?.result) {
+      const a = document.createElement('a');
+      a.href = '/api/relief/gcode?download=1';
+      a.download = S.relief.result.file_name || 'relief.nc';
+      a.click();
+      toast('Downloaded ' + esc(a.download));
+      return;
+    }
     const r = await api('/api/export', {});
     toast('<b>Wrote</b><br>' + r.files.map(esc).join('<br>'), false, 9000);
   } catch (e) { toast('Export failed: ' + esc(e.message), true); }
@@ -1405,7 +1438,120 @@ window.chipcam = {
   arrange: () => ({ unlocked: arrangeUnlocked, locks: [...partLocks], dragging: !!drag }),
   placementProblem: (name, pl) => placementProblem(partByName(name), { ...partByName(name).placement, ...(pl || {}) }),
   seek(fraction) { sim.t = fraction * sim.total; carveTo(sim.t); updateTool(); $('#sim-scrub').value = String(Math.round(fraction * 10000)); },
+  reliefMode: () => reliefMode,
   ready: false,
+};
+
+function reliefJobFromForm() {
+  const j = JSON.parse(JSON.stringify(S?.relief?.job || {}));
+  const n = (id, d) => { const el = document.getElementById(id); return el ? Number(el.value) : d; };
+  const s = (id, d) => { const el = document.getElementById(id); return el ? el.value : d; };
+  const c = (id, d) => { const el = document.getElementById(id); return el ? el.checked : d; };
+  j.stock_x = n('rf-sx', j.stock_x); j.stock_y = n('rf-sy', j.stock_y); j.stock_z = n('rf-sz', j.stock_z);
+  j.size_x = n('rf-x', j.size_x); j.size_y = n('rf-y', j.size_y); j.depth = n('rf-z', j.depth);
+  j.origin_x = n('rf-ox', j.origin_x); j.origin_y = n('rf-oy', j.origin_y);
+  j.rough = j.rough || {};
+  j.rough.enabled = c('rf-rough', true);
+  j.rough.strategy = s('rf-rstrat', 'zlevel');
+  j.rough.tool = s('rf-rtool', 'endmill');
+  j.rough.diameter = n('rf-rd', 6.35);
+  j.rough.stepdown = n('rf-rstep', 2);
+  j.rough.stepover = n('rf-rso', 0.4);
+  j.rough.allowance = n('rf-allow', 0.4);
+  j.finish = j.finish || {};
+  j.finish.enabled = c('rf-fin', true);
+  j.finish.tool = s('rf-ftool', 'ballnose');
+  j.finish.diameter = n('rf-fd', 3.175);
+  j.finish.tip_radius = n('rf-tip', 0.5);
+  j.finish.angle_deg = n('rf-tang', 6.2);
+  j.finish.raster_deg = n('rf-ang', 0);
+  j.finish.cross = c('rf-cross', true);
+  j.finish.stepover = n('rf-fso', 0.1);
+  j.boundary = j.boundary || {};
+  j.boundary.kind = s('rf-bound', 'rect');
+  j.boundary.cutout = c('rf-cut', false);
+  return j;
+}
+function renderRelief() {
+  const tab = $('#tab-relief');
+  if (!tab) return;
+  const j = S?.relief?.job || {};
+  const r = j.rough || {}, f = j.finish || {}, b = j.boundary || {};
+  const res = S?.relief?.result;
+  tab.innerHTML =
+    '<div class="card"><h4>3D relief</h4>' +
+    '<p class="muted small">STL, 3MF or a grayscale heightmap (white high). Placed on the stock with X/Y size and Z depth. Z0 is the stock top.</p>' +
+    '<div class="kv">' +
+    '<label>Stock X / Y / Z (mm)</label><span><input id="rf-sx" type="number" value="' + (j.stock_x ?? 160) + '"> <input id="rf-sy" type="number" value="' + (j.stock_y ?? 120) + '"> <input id="rf-sz" type="number" value="' + (j.stock_z ?? 18) + '"></span>' +
+    '<label>Relief X / Y / depth (mm)</label><span><input id="rf-x" type="number" value="' + (j.size_x ?? 140) + '"> <input id="rf-y" type="number" value="' + (j.size_y ?? 100) + '"> <input id="rf-z" type="number" value="' + (j.depth ?? 8) + '"></span>' +
+    '<label>Origin X / Y (mm)</label><span><input id="rf-ox" type="number" value="' + (j.origin_x ?? 10) + '"> <input id="rf-oy" type="number" value="' + (j.origin_y ?? 10) + '"></span>' +
+    '</div>' +
+    '<div class="row" style="margin-top:8px;gap:6px;display:flex;flex-wrap:wrap">' +
+    '<button id="rf-sample" class="primary">Sample panel</button>' +
+    '<label class="chip plain">Load file <input id="rf-file" type="file" accept=".stl,.3mf,.png,.jpg,.jpeg" hidden></label>' +
+    '<button id="rf-solve">Recalculate</button></div>' +
+    '<p class="muted small" id="rf-name">' + esc(S?.relief?.name || 'No relief loaded') + '</p></div>' +
+    '<div class="card"><h4>Roughing</h4><div class="kv">' +
+    '<label><input id="rf-rough" type="checkbox" ' + (r.enabled !== false ? 'checked' : '') + '> Enable</label><span></span>' +
+    '<label>Strategy</label><select id="rf-rstrat"><option value="zlevel"' + (r.strategy !== 'raster' ? ' selected' : '') + '>Z-level (waterline)</option><option value="raster"' + (r.strategy === 'raster' ? ' selected' : '') + '>Raster</option></select>' +
+    '<label>Tool</label><select id="rf-rtool"><option value="endmill"' + (r.tool !== 'ballnose' ? ' selected' : '') + '>Flat end mill</option><option value="ballnose"' + (r.tool === 'ballnose' ? ' selected' : '') + '>Ball nose</option></select>' +
+    '<label>Diameter (mm)</label><input id="rf-rd" type="number" step="0.1" value="' + (r.diameter ?? 6.35) + '">' +
+    '<label>Stepdown (mm)</label><input id="rf-rstep" type="number" step="0.1" value="' + (r.stepdown ?? 2) + '">' +
+    '<label>Stepover (× Ø)</label><input id="rf-rso" type="number" step="0.05" value="' + (r.stepover ?? 0.4) + '">' +
+    '<label>Leave stock (mm)</label><input id="rf-allow" type="number" step="0.05" value="' + (r.allowance ?? 0.4) + '">' +
+    '</div></div>' +
+    '<div class="card"><h4>Finishing</h4><div class="kv">' +
+    '<label><input id="rf-fin" type="checkbox" ' + (f.enabled !== false ? 'checked' : '') + '> Enable</label><span></span>' +
+    '<label>Tool</label><select id="rf-ftool"><option value="ballnose"' + (f.tool !== 'tapered' ? ' selected' : '') + '>Ball nose</option><option value="tapered"' + (f.tool === 'tapered' ? ' selected' : '') + '>Tapered ball nose</option></select>' +
+    '<label>Diameter (mm)</label><input id="rf-fd" type="number" step="0.1" value="' + (f.diameter ?? 3.175) + '">' +
+    '<label>Tip radius / taper °</label><span><input id="rf-tip" type="number" step="0.1" value="' + (f.tip_radius ?? 0.5) + '"> <input id="rf-tang" type="number" step="0.1" value="' + (f.angle_deg ?? 6.2) + '"></span>' +
+    '<label>Raster angle</label><select id="rf-ang"><option value="0"' + (Number(f.raster_deg) === 0 ? ' selected' : '') + '>0°</option><option value="45"' + (Number(f.raster_deg) === 45 ? ' selected' : '') + '>45°</option><option value="90"' + (Number(f.raster_deg) === 90 ? ' selected' : '') + '>90°</option></select>' +
+    '<label><input id="rf-cross" type="checkbox" ' + (f.cross !== false ? 'checked' : '') + '> Cross pass</label><span></span>' +
+    '<label>Stepover (× Ø)</label><input id="rf-fso" type="number" step="0.01" value="' + (f.stepover ?? 0.1) + '">' +
+    '</div></div>' +
+    '<div class="card"><h4>Boundary</h4><div class="kv">' +
+    '<label>Clip to</label><select id="rf-bound"><option value="rect"' + (b.kind !== 'outline' ? ' selected' : '') + '>Rectangle</option><option value="outline"' + (b.kind === 'outline' ? ' selected' : '') + '>Relief outline</option></select>' +
+    '<label><input id="rf-cut" type="checkbox" ' + (b.cutout ? 'checked' : '') + '> Outer profile cut-out</label><span></span>' +
+    '</div></div>' +
+    (res ? '<div class="card"><h4>Result</h4><div class="row"><span>Cut time (est.)</span><span>' + esc(res.estimate) + '</span></div><div class="row"><span>Operations</span><span>' + res.ops.length + '</span></div><div class="row"><span>G-code lines</span><span>' + res.gcode_lines + '</span></div></div>' : '');
+  $('#rf-sample').onclick = async () => {
+    reliefMode = true;
+    toast('Building sample relief …');
+    try { setState(await api('/api/relief/sample', { job: reliefJobFromForm() }), { refit: true }); toast('Sample relief · ' + (S.relief.result?.estimate || '')); } catch (e) { toast(esc(e.message), true, 9000); }
+  };
+  $('#rf-solve').onclick = async () => {
+    if (!S?.relief?.loaded) return toast('Load a relief first', true);
+    reliefMode = true;
+    toast('Calculating relief toolpaths …');
+    try { setState(await api('/api/relief/solve', { job: reliefJobFromForm() }), { refit: true }); toast('Relief · ' + (S.relief.result?.estimate || '')); } catch (e) { toast(esc(e.message), true, 9000); }
+  };
+  const file = $('#rf-file');
+  file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    reliefMode = true;
+    toast('Loading ' + esc(f.name) + ' …');
+    try {
+      await api('/api/relief/solve', { job: reliefJobFromForm() }).catch(() => {});
+      const buf = await f.arrayBuffer();
+      const resp = await fetch('/api/relief/file?name=' + encodeURIComponent(f.name), { method: 'POST', body: buf });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || resp.statusText);
+      setState(data, { refit: true });
+      toast('Loaded ' + esc(f.name) + ' · ' + (S.relief.result?.estimate || ''));
+    } catch (e) { toast(esc(e.message), true, 9000); }
+  };
+}
+$('#btn-relief').onclick = async () => {
+  reliefMode = true;
+  $$('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'relief'));
+  $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-relief'));
+  if (!S?.relief?.result) {
+    toast('Building sample relief …');
+    try { setState(await api('/api/relief/sample', { job: S?.relief?.job || {} }), { refit: true }); toast('Sample relief · ' + (S.relief.result?.estimate || '')); } catch (e) { toast(esc(e.message), true, 9000); }
+  } else {
+    setState(S, { refit: true });
+  }
 };
 
 (async () => {

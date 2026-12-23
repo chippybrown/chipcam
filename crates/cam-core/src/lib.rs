@@ -8,11 +8,13 @@
 pub mod geom;
 pub mod gcode;
 pub mod import;
+pub mod mesh;
 pub mod parts;
 pub mod platform;
 pub mod post;
 pub mod project;
 pub mod rabbet;
+pub mod relief_job;
 pub mod rest;
 pub mod tool_library;
 pub mod tool_library_io;

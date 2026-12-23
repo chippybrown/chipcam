@@ -16,6 +16,8 @@ Your SolidCraft design is never changed. ChipCAM reads the `.sc` file through `s
 ![Cut simulation](docs/screenshots/03-simulation.png)
 ![Tool library, Tools tab](docs/screenshots/04-tool-library.png)
 ![Tool library, Rules tab](docs/screenshots/05-tool-rules.png)
+![Relief toolpaths, iso view](docs/screenshots/06-relief-toolpaths-iso.png)
+![Relief cut simulation](docs/screenshots/09-relief-simulation-done.png)
 
 ## Platforms
 
@@ -68,6 +70,7 @@ Other systems (Linux on ARM, Windows on ARM) have no download yet; [build from s
   - yellow dashed: rapids
   - markers: tabs
 - **Live simulation**: a material-removal height map carved by the posted G-code, with Play/Pause/Scrub/Speed and readouts for tool, XYZ, feed, operation, depth and time. The sim reads back the exact `.nc` that gets exported, so you see what the machine will do.
+- **3D relief**: **Relief** loads an STL, 3MF or grayscale heightmap onto a stock of chosen size. Rough with a flat or ball mill (Z-level or raster, stepdown, stepover, leave-stock), finish with a ball-nose or tapered ball-nose at 0/45/90° plus an optional cross pass, clip to the outline or a rectangle, and optionally cut the panel out. Preview, simulate, and export Masso G-code.
 - **Checks**: warnings for overlapping parts, parts off the sheet or too close to its edge, flipped parts losing their pockets, and missing tools.
 
 ## Credits
@@ -136,6 +139,9 @@ cargo test --release
 target/release/chipcam "My Cabinet.sc"
 # Headless: write one .nc per sheet next to the design (or --out DIR)
 target/release/chipcam export "My Cabinet.sc" --out nc/
+# 3D relief: sample panel, or an STL / 3MF / grayscale heightmap
+target/release/chipcam relief --out relief.nc
+target/release/chipcam relief panel.stl --out relief.nc
 ```
 
 On Windows, `cargo build --release` makes `target\release\chipcam.exe`. Linux and macOS need nothing extra. The SolidCraft plugin is built with `solidcraft-bridge/build.sh` (needs the `wasm32-unknown-unknown` target and `wasm-tools`).
@@ -173,7 +179,7 @@ ChipCAM uses one tool library, `chipcam-tools.json`, kept in ChipCAM's own data 
 1. **ChipCAM** button in SolidCraft, through `solidcraft-bridge/`.
 2. Drill and boring operations, V-carve and chamfer, and an inside-corner dogbone option.
 3. Toolpaths along the part edge for labels and engraving.
-4. 3D reliefs: raster and waterline from the mesh, using 3D relief ops.
+4. 3D reliefs: STL/3MF or heightmap, Z-level or raster roughing, drop-cutter finishing, Masso G-code.
 5. 4th-axis rotary: wrapped and indexed toolpaths for cylinders and turned parts.
 6. Laser and plasma posts for the same nesting: kerf compensation, lead-ins, pierce delays, THC.
 

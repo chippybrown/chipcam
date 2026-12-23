@@ -59,6 +59,10 @@ th { color: var(--muted); font-weight: 500; }
 td input[type=number] { width: 62px; padding: 2px 4px; }
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: center; }
 .kv label { color: var(--muted); }
+#tab-relief .kv { grid-template-columns: 1fr; }
+#tab-relief .kv span { display: flex; flex-wrap: wrap; gap: 4px; }
+#tab-relief input[type=number] { width: 68px; }
+#tab-relief select { max-width: 100%; }
 #gcode { margin: 0; font: 12px/1.45 Consolas, "Cascadia Mono", monospace; color: #b9c2cf; white-space: pre; }
 #gcode .ln { display: block; padding: 0 4px; }
 #gcode .ln.cur { background: #1d4ed8; color: #fff; }

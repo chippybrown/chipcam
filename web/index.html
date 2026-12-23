@@ -13,6 +13,7 @@
   <div class="brand"><img src="favicon.svg" alt=""> ChipCAM <span id="app-version" class="muted"></span> <span id="design-name" class="muted"></span></div>
   <div class="group">
     <button id="btn-import" title="Import a SolidCraft .sc design (read-only)">Import .sc</button>
+    <button id="btn-relief" title="3D relief: STL, 3MF or grayscale heightmap">Relief</button>
     <button id="btn-reimport" title="Re-read the design after editing it in SolidCraft; keeps your layout and rules">Re-import</button>
     <button id="btn-autonest" title="Lay every part out again automatically">Auto-Nest</button>
     <button id="btn-arrange" aria-pressed="false" title="Arrange is locked">🔒 Arrange</button>
@@ -48,6 +49,7 @@
     <button data-tab="sheets" class="active">Sheets</button>
     <button data-tab="parts">Parts</button>
     <button data-tab="ops">Operations</button>
+    <button data-tab="relief">Relief</button>
     <button data-tab="tools" title="Tool Library (double-click to pop out the manager)">Tool Library ⤢</button>
     <button data-tab="gcode">G-code</button>
     <button data-tab="log">Log</button>
@@ -55,6 +57,7 @@
   <section id="tab-sheets" class="tab active"></section>
   <section id="tab-parts" class="tab"></section>
   <section id="tab-ops" class="tab"></section>
+  <section id="tab-relief" class="tab"></section>
   <section id="tab-tools" class="tab"></section>
   <section id="tab-gcode" class="tab"><pre id="gcode"></pre></section>
   <section id="tab-log" class="tab"></section>
@@ -73,6 +76,7 @@
   <div id="empty" class="hidden">
     <h2>No design loaded</h2>
     <p>Click <b>Import .sc</b> and give the path of a SolidCraft design.<br>ChipCAM only reads it; all CAM settings live in <code>&lt;design&gt;.cam.json</code> beside it.</p>
+    <p>Or click <b>Relief</b> to load an STL, 3MF or grayscale heightmap and cut a 3D panel.</p>
   </div>
   <div id="toast"></div>
 </main>

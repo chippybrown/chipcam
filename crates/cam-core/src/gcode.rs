@@ -166,6 +166,15 @@ pub fn parse(text: &str, home_z: f64) -> Program {
         if let Some(f) = get('F') {
             feed = f * scale;
         }
+        if g.iter().any(|&v| v == 30.0) {
+            // Masso park (G30): treated as a rapid to the current XY at home Z when no axes are given.
+            let to = [get('X').map_or(pos[0], |v| v * scale), get('Y').map_or(pos[1], |v| v * scale), home_z];
+            if let Some(k) = kind_of(pos, to, true) {
+                p.moves.push(Move { kind: k, a: pos, b: to, tool, feed, op, line: ln + 1, seconds: seconds(k, pos, to, feed) });
+            }
+            pos = to;
+            continue;
+        }
         if g.iter().any(|&v| v == 28.0) {
             // Home: Z first, then X Y (as the Masso post writes it).
             let mut to = pos;
