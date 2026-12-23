@@ -18,9 +18,9 @@ body { display: flex; flex-direction: column; }
 .chip.ramp { border-color: var(--ramp); } .chip.ramp input { accent-color: var(--ramp); }
 .chip.plunge { border-color: var(--plunge); } .chip.plunge input { accent-color: var(--plunge); }
 .chip.rapid { border-color: var(--rapid); border-style: dashed; } .chip.rapid input { accent-color: var(--rapid); }
-.chip.tabs { border-color: var(--muted); }
+.chip.tabs { display: inline-flex; flex-direction: row; align-items: center; border-color: var(--muted); }
 
-.tabs { display: flex; flex-direction: column; }
+.cad-left-dock.tabs { display: flex; flex-direction: column; }
 .tab { display: none; overflow: auto; padding: 8px 10px; flex: 1; min-height: 0; }
 .tab.active { display: block; }
 .card { background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }

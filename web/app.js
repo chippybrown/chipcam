@@ -202,7 +202,8 @@ function buildSheets() {
     lab.position.set(width / 2, length + labSize * 1.3, 0);
     g.add(lab);
     // X0 Y0: the router's origin at the sheet's bottom-left.
-    const ax = (dir, col) => g.add(new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0, d.thickness + 0.5), 150, col, 30, 18));
+    const axLen = Math.max(18, Math.min(150, Math.min(width, length) * 0.18));
+    const ax = (dir, col) => g.add(new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0, d.thickness + 0.5), axLen, col, axLen * 0.2, axLen * 0.12));
     ax(new THREE.Vector3(1, 0, 0), 0xef4444);
     ax(new THREE.Vector3(0, 1, 0), 0x22c55e);
     sheetsG.add(g);
@@ -500,6 +501,8 @@ function updateTool() {
   const d = S.sheet_defs[sim.sheet], th = d ? d.thickness : 0;
   const tn = m[o + 7], ti = toolInfo(tn);
   tool.set(tn, ti ? ti.diameter : 6.35);
+  const span = Math.min(S.sheet.width, S.sheet.length);
+  tool.group.scale.setScalar(span < 400 ? Math.max(0.28, span / 400) : 1);
   tool.place(p[0] + sheetOffset(sim.sheet), p[1], th + p[2]);
   followBit(tool.group.position);
   sim.k = k;
@@ -681,7 +684,8 @@ function setView(kind) {
   let d = dirs[kind];
   if (!d) d = camera.position.clone().sub(controls.target).normalize().toArray();
   const v = new THREE.Vector3(...d).normalize();
-  camera.position.copy(c).addScaledVector(v, fit * (kind === 'top' ? 1 : 1.05));
+  const isoPad = Math.max(w, l) < 400 ? 1.45 : 1.05;
+  camera.position.copy(c).addScaledVector(v, fit * (kind === 'top' ? 1 : isoPad));
   controls.target.copy(c);
   controls.update();
 }
@@ -963,6 +967,7 @@ $$('.tabs button').forEach((b) => b.onclick = () => {
   $$('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   const title = $('#panel-title'); if (title) title.textContent = TAB_TITLE[b.dataset.tab] || b.dataset.tab;
+  $('#btn-relief')?.classList.toggle('active', b.dataset.tab === 'relief');
   if (b.dataset.tab === 'gcode') highlightLine(sim.line);
 });
 $$('[data-layer]').forEach((c) => { if (c.dataset.layer === 'labels') c.checked = layers.labels; if (c.dataset.layer === 'stock') c.checked = layers.stock; c.onchange = () => { layers[c.dataset.layer] = c.checked; if (c.dataset.layer === 'labels') localStorage.setItem('cam-labels', c.checked ? 'on' : 'off'); if (c.dataset.layer === 'stock') localStorage.setItem('cam-stock', c.checked ? 'on' : 'off'); applyVisibility(); }; });
@@ -1519,7 +1524,7 @@ function renderRelief() {
     '</div>' +
     '<div class="row" style="margin-top:8px;gap:6px;display:flex;flex-wrap:wrap">' +
     '<button id="rf-sample" class="tb-btn primary">Sample panel</button>' +
-    '<label class="chip plain">Load file <input id="rf-file" type="file" accept=".stl,.3mf,.png,.jpg,.jpeg" hidden></label>' +
+    '<label class="tb-btn">Load file <input id="rf-file" type="file" accept=".stl,.3mf,.png,.jpg,.jpeg" hidden></label>' +
     '<button id="rf-solve" class="tb-btn">Recalculate</button></div>' +
     '<p class="muted small" id="rf-name">' + esc(S?.relief?.name || 'No relief loaded') + '</p></div>' +
     '<div class="card"><h4>Roughing</h4><div class="kv">' +
@@ -1578,6 +1583,7 @@ $('#btn-relief').onclick = async () => {
   $$('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'relief'));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-relief'));
   const title = $('#panel-title'); if (title) title.textContent = TAB_TITLE.relief;
+  $('#btn-relief')?.classList.add('active');
   if (!S?.relief?.result) {
     toast('Building sample relief …');
     try { setState(await api('/api/relief/sample', { job: S?.relief?.job || {} }), { refit: true }); toast('Sample relief · ' + (S.relief.result?.estimate || '')); } catch (e) { toast(esc(e.message), true, 9000); }
