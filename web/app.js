@@ -174,7 +174,10 @@ function label(text, size = 60, color) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  s.scale.set(size * w / 64, size, 1);
+  let sw = size * w / 64, sh = size;
+  const maxW = S?.sheet ? Math.max(S.sheet.width, S.sheet.length) * 0.42 : sw;
+  if (sw > maxW) { const k = maxW / sw; sw *= k; sh *= k; }
+  s.scale.set(sw, sh, 1);
   s.renderOrder = 10;
   return s;
 }
@@ -197,9 +200,9 @@ function buildSheets() {
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(width, length, d.thickness)), new THREE.LineBasicMaterial({ color: i === activeSheet ? 0x2563eb : 0x64748b }));
     edge.position.copy(slab.position);
     g.add(edge);
-    const labSize = Math.max(12, Math.min(70, Math.max(width, length) * 0.08));
+    const labSize = reliefMode ? Math.max(6, Math.min(16, Math.min(width, length) * 0.07)) : Math.max(12, Math.min(70, Math.max(width, length) * 0.08));
     const lab = label(reliefMode ? `${S.design_name || 'Relief'} · ${len(d.thickness, units === 'in' ? 3 : 0)}` : `${'Sheet ' + (i + 1)} · ${len(d.thickness, units === 'in' ? 3 : 0)}`, labSize, i === activeSheet ? themeView().sheetOn : themeView().sheet);
-    lab.position.set(width / 2, length + labSize * 1.3, 0);
+    lab.position.set(width / 2, length + Math.max(lab.scale.y, labSize) * 1.6, 0);
     g.add(lab);
     // X0 Y0: the router's origin at the sheet's bottom-left.
     const axLen = Math.max(18, Math.min(150, Math.min(width, length) * 0.18));
@@ -502,7 +505,7 @@ function updateTool() {
   const tn = m[o + 7], ti = toolInfo(tn);
   tool.set(tn, ti ? ti.diameter : 6.35);
   const span = Math.min(S.sheet.width, S.sheet.length);
-  tool.group.scale.setScalar(span < 400 ? Math.max(0.28, span / 400) : 1);
+  tool.group.scale.setScalar(span < 400 ? Math.max(0.12, span / 900) : 1);
   tool.place(p[0] + sheetOffset(sim.sheet), p[1], th + p[2]);
   followBit(tool.group.position);
   sim.k = k;
@@ -684,8 +687,9 @@ function setView(kind) {
   let d = dirs[kind];
   if (!d) d = camera.position.clone().sub(controls.target).normalize().toArray();
   const v = new THREE.Vector3(...d).normalize();
-  const isoPad = Math.max(w, l) < 400 ? 1.45 : 1.05;
-  camera.position.copy(c).addScaledVector(v, fit * (kind === 'top' ? 1 : isoPad));
+  const small = Math.max(w, l) < 400;
+  const pad = kind === 'top' ? (small ? 1.18 : 1) : (small ? 1.45 : 1.05);
+  camera.position.copy(c).addScaledVector(v, fit * pad);
   controls.target.copy(c);
   controls.update();
 }
@@ -1524,7 +1528,8 @@ function renderRelief() {
     '</div>' +
     '<div class="row" style="margin-top:8px;gap:6px;display:flex;flex-wrap:wrap">' +
     '<button id="rf-sample" class="tb-btn primary">Sample panel</button>' +
-    '<label class="tb-btn">Load file <input id="rf-file" type="file" accept=".stl,.3mf,.png,.jpg,.jpeg" hidden></label>' +
+    '<button type="button" id="rf-load" class="tb-btn">Load file</button>' +
+    '<input id="rf-file" type="file" accept=".stl,.3mf,.png,.jpg,.jpeg" hidden>' +
     '<button id="rf-solve" class="tb-btn">Recalculate</button></div>' +
     '<p class="muted small" id="rf-name">' + esc(S?.relief?.name || 'No relief loaded') + '</p></div>' +
     '<div class="card"><h4>Roughing</h4><div class="kv">' +
@@ -1562,6 +1567,7 @@ function renderRelief() {
     try { setState(await api('/api/relief/solve', { job: reliefJobFromForm() }), { refit: true }); toast('Relief · ' + (S.relief.result?.estimate || '')); } catch (e) { toast(esc(e.message), true, 9000); }
   };
   const file = $('#rf-file');
+  $('#rf-load').onclick = () => file.click();
   file.onchange = async () => {
     const f = file.files[0];
     if (!f) return;
