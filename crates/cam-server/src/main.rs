@@ -38,9 +38,13 @@ macro_rules! asset {
 const ASSETS: &[Asset] = &[
     asset!("/index.html", "text/html; charset=utf-8"),
     asset!("/style.css", "text/css; charset=utf-8"),
+    asset!("/chip-theme.css", "text/css; charset=utf-8"),
     asset!("/app.js", "text/javascript; charset=utf-8"),
+    asset!("/icons.js", "text/javascript; charset=utf-8"),
     asset!("/sim.js", "text/javascript; charset=utf-8"),
     asset!("/favicon.svg", "image/svg+xml"),
+    asset!("/favicon-32.png", "image/png"),
+    asset!("/chip-logo.png", "image/png"),
     asset!("/vendor/three/three.module.min.js", "text/javascript; charset=utf-8"),
     asset!("/vendor/three/addons/controls/OrbitControls.js", "text/javascript; charset=utf-8"),
 ];
