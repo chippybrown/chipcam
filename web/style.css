@@ -46,6 +46,11 @@ th { color: var(--muted); font-weight: 500; }
 td input[type=number] { width: 62px; padding: 2px 4px; }
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: center; }
 .kv label { color: var(--muted); }
+#tab-relief .kv { grid-template-columns: 1fr; }
+#tab-relief .kv span { display: flex; flex-wrap: wrap; gap: 4px; }
+#tab-relief input[type=number] { width: 68px; }
+#tab-relief select { max-width: 100%; }
+#tab-relief .row button, #tab-relief .chip { min-height: 28px; }
 #gcode { margin: 0; font: 12px/1.45 Consolas, "Cascadia Mono", ui-monospace, monospace; color: var(--text); white-space: pre; }
 #gcode .ln { display: block; padding: 0 4px; }
 #gcode .ln.cur { background: var(--accent); color: #fff; }

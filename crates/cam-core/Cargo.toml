@@ -12,3 +12,5 @@ chipcam-engine.workspace = true
 chipcam-nesting.workspace = true
 # The same polygon library chipcam-engine uses (offsets, booleans) for rest machining.
 cavalier_contours = "0.9"
+# 3MF is a ZIP of XML; inflate stored and deflated entries.
+miniz_oxide = "0.8"

@@ -34,6 +34,7 @@
   <div class="tb-sep"></div>
   <div class="tb-group group">
     <button id="btn-import" class="tb-btn" title="Import a SolidCraft .sc design (read-only)"><span class="tb-ico" data-icon="import"></span><span>Import .sc</span></button>
+    <button id="btn-relief" class="tb-btn" title="3D relief: STL, 3MF or grayscale heightmap"><span class="tb-ico" data-icon="relief"></span><span>Relief</span></button>
     <button id="btn-reimport" class="tb-btn" title="Re-read the design after editing it in SolidCraft; keeps your layout and rules"><span class="tb-ico" data-icon="reimport"></span><span>Re-import</span></button>
     <button id="btn-autonest" class="tb-btn" title="Lay every part out again automatically"><span class="tb-ico" data-icon="nest"></span><span>Auto-Nest</span></button>
     <button id="btn-arrange" class="tb-btn" aria-pressed="false" title="Arrange is locked"><span class="tb-ico" data-icon="lock"></span><span>Arrange</span></button>
@@ -104,6 +105,7 @@
     <button type="button" class="cc-dock-btn active" data-tab="sheets" title="Sheets"><span data-icon="sheets" data-icon-size="18"></span></button>
     <button type="button" class="cc-dock-btn" data-tab="parts" title="Parts"><span data-icon="parts" data-icon-size="18"></span></button>
     <button type="button" class="cc-dock-btn" data-tab="ops" title="Operations"><span data-icon="ops" data-icon-size="18"></span></button>
+    <button type="button" class="cc-dock-btn" data-tab="relief" title="Relief"><span data-icon="relief" data-icon-size="18"></span></button>
     <button type="button" class="cc-dock-btn" data-tab="tools" title="Tool Library (double-click to pop out the manager)"><span data-icon="tools" data-icon-size="18"></span></button>
     <div class="cc-dock-sep"></div>
     <button type="button" class="cc-dock-btn" data-tab="gcode" title="G-code"><span data-icon="gcode" data-icon-size="18"></span></button>
@@ -115,6 +117,7 @@
     <section id="tab-sheets" class="tab active"></section>
     <section id="tab-parts" class="tab"></section>
     <section id="tab-ops" class="tab"></section>
+    <section id="tab-relief" class="tab"></section>
     <section id="tab-tools" class="tab"></section>
     <section id="tab-gcode" class="tab"><pre id="gcode"></pre></section>
     <section id="tab-log" class="tab"></section>
@@ -133,6 +136,7 @@
     <div id="empty" class="hidden">
       <h2>No design loaded</h2>
       <p>Click <b>Import .sc</b> and give the path of a SolidCraft design.<br>ChipCAM only reads it; all CAM settings live in <code>&lt;design&gt;.cam.json</code> beside it.</p>
+      <p>Or click <b>Relief</b> to load an STL, 3MF or grayscale heightmap and cut a 3D panel.</p>
     </div>
     <div id="toast"></div>
   </main>
