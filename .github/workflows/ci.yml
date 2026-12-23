@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'preview/**']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,6 +34,13 @@ jobs:
           bin=target/release/chipcam
           [ -f "$bin.exe" ] && bin="$bin.exe"
           "$bin" paths
+      - name: Upload Windows ChipCAM executable
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChipCAM-windows
+          path: target/release/chipcam.exe
+          if-no-files-found: error
 
   plugin:
     name: SolidCraft plugin (wasm)
