@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { StockSim, ToolModel, toolColor } from './sim.js';
+import { iconSvg, paintIcons } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
+paintIcons();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const K = { RAPID: 0, CUT: 1, RAMP: 2, PLUNGE: 3, RETRACT: 4 };
@@ -31,7 +33,23 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 view.prepend(renderer.domElement);
 renderer.domElement.tabIndex = 0;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x14181e);
+const THEME_KEY = 'chipcam.theme';
+const THEME_CHOICES = ['light', 'dark', 'slate-blue', 'system'];
+const THEME_VIEW = {
+  light: { bg: 0xe8eef5, hemiSky: 0xffffff, hemiGnd: 0xc5d0dc, bed: 0xc5cbb8, label: '#0f172a', labelBg: 'rgba(255,255,255,0.86)', sheet: '#334155', sheetOn: '#1d4ed8' },
+  dark: { bg: 0x1c2028, hemiSky: 0xffffff, hemiGnd: 0x2d3440, bed: 0x3a3f36, label: '#e6e9ef', labelBg: 'rgba(24,26,31,0.78)', sheet: '#cbd5e1', sheetOn: '#93c5fd' },
+  'slate-blue': { bg: 0x182438, hemiSky: 0xffffff, hemiGnd: 0x31435f, bed: 0x2a3b32, label: '#e5eefb', labelBg: 'rgba(22,32,50,0.8)', sheet: '#cfe3ff', sheetOn: '#93c5fd' },
+};
+const themeMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function getThemePref() {
+  try { const p = localStorage.getItem(THEME_KEY) || 'light'; return THEME_CHOICES.includes(p) ? p : 'light'; } catch { return 'light'; }
+}
+function resolveTheme(pref) {
+  if (pref === 'system') return (themeMedia && themeMedia.matches) ? 'dark' : 'light';
+  return pref;
+}
+function themeView() { return THEME_VIEW[resolveTheme(getThemePref())] || THEME_VIEW.light; }
+scene.background = new THREE.Color(themeView().bg);
 const camera = new THREE.PerspectiveCamera(40, 1, 2, 60000);
 camera.up.set(0, 0, 1);
 camera.position.set(-1500, -2500, 2500);
@@ -48,7 +66,8 @@ controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.M
 renderer.domElement.addEventListener('mousedown', (ev) => { if (ev.button === 1) ev.preventDefault(); });
 renderer.domElement.addEventListener('auxclick', (ev) => { if (ev.button === 1) ev.preventDefault(); });
 controls.target.set(600, 1200, 0);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x2d3440, 1.25));
+const hemi = new THREE.HemisphereLight(themeView().hemiSky, themeView().hemiGnd, 1.25);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(-1200, -1800, 3000);
 scene.add(sun);
@@ -139,22 +158,26 @@ function disposeGroup(g) {
   }
 }
 
-function label(text, size = 60, color = '#e5e7eb') {
+function label(text, size = 60, color) {
+  const tv = themeView();
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
   ctx.font = '600 48px Segoe UI, sans-serif';
   const w = Math.ceil(ctx.measureText(text).width) + 24;
   c.width = w; c.height = 64;
   ctx.font = '600 48px Segoe UI, sans-serif';
-  ctx.fillStyle = 'rgba(15,18,22,0.72)';
+  ctx.fillStyle = tv.labelBg;
   ctx.fillRect(0, 0, w, 64);
-  ctx.fillStyle = color;
+  ctx.fillStyle = color || tv.label;
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 12, 34);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  s.scale.set(size * w / 64, size, 1);
+  let sw = size * w / 64, sh = size;
+  const maxW = S?.sheet ? Math.max(S.sheet.width, S.sheet.length) * 0.42 : sw;
+  if (sw > maxW) { const k = maxW / sw; sw *= k; sh *= k; }
+  s.scale.set(sw, sh, 1);
   s.renderOrder = 10;
   return s;
 }
@@ -167,22 +190,23 @@ function buildSheets() {
     const off = sheetOffset(i);
     const g = new THREE.Group();
     g.position.x = off;
-    const bed = new THREE.Mesh(new THREE.PlaneGeometry(width + 60, length + 60), new THREE.MeshLambertMaterial({ color: 0x3a3f36 }));
+    const bed = new THREE.Mesh(new THREE.PlaneGeometry(width + 60, length + 60), new THREE.MeshLambertMaterial({ color: themeView().bed }));
     bed.position.set(width / 2, length / 2, -0.6);
     g.add(bed);
     const slab = new THREE.Mesh(new THREE.BoxGeometry(width, length, d.thickness), new THREE.MeshLambertMaterial({ color: 0xd9b77d, transparent: true, opacity: 0.16, depthWrite: false }));
     slab.position.set(width / 2, length / 2, d.thickness / 2);
     slab.userData.slab = i;
     g.add(slab);
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(width, length, d.thickness)), new THREE.LineBasicMaterial({ color: i === activeSheet ? 0x60a5fa : 0x7a8596 }));
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(width, length, d.thickness)), new THREE.LineBasicMaterial({ color: i === activeSheet ? 0x2563eb : 0x64748b }));
     edge.position.copy(slab.position);
     g.add(edge);
-    const labSize = Math.max(12, Math.min(70, Math.max(width, length) * 0.08));
-    const lab = label(reliefMode ? `${S.design_name || 'Relief'} · ${len(d.thickness, units === 'in' ? 3 : 0)}` : `${'Sheet ' + (i + 1)} · ${len(d.thickness, units === 'in' ? 3 : 0)}`, labSize, i === activeSheet ? '#93c5fd' : '#cbd5e1');
-    lab.position.set(width / 2, length + labSize * 1.3, 0);
+    const labSize = reliefMode ? Math.max(6, Math.min(16, Math.min(width, length) * 0.07)) : Math.max(12, Math.min(70, Math.max(width, length) * 0.08));
+    const lab = label(reliefMode ? `${S.design_name || 'Relief'} · ${len(d.thickness, units === 'in' ? 3 : 0)}` : `${'Sheet ' + (i + 1)} · ${len(d.thickness, units === 'in' ? 3 : 0)}`, labSize, i === activeSheet ? themeView().sheetOn : themeView().sheet);
+    lab.position.set(width / 2, length + Math.max(lab.scale.y, labSize) * 1.6, 0);
     g.add(lab);
     // X0 Y0: the router's origin at the sheet's bottom-left.
-    const ax = (dir, col) => g.add(new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0, d.thickness + 0.5), 150, col, 30, 18));
+    const axLen = Math.max(18, Math.min(150, Math.min(width, length) * 0.18));
+    const ax = (dir, col) => g.add(new THREE.ArrowHelper(dir, new THREE.Vector3(0, 0, d.thickness + 0.5), axLen, col, axLen * 0.2, axLen * 0.12));
     ax(new THREE.Vector3(1, 0, 0), 0xef4444);
     ax(new THREE.Vector3(0, 1, 0), 0x22c55e);
     sheetsG.add(g);
@@ -480,6 +504,8 @@ function updateTool() {
   const d = S.sheet_defs[sim.sheet], th = d ? d.thickness : 0;
   const tn = m[o + 7], ti = toolInfo(tn);
   tool.set(tn, ti ? ti.diameter : 6.35);
+  const span = Math.min(S.sheet.width, S.sheet.length);
+  tool.group.scale.setScalar(span < 400 ? Math.max(0.12, span / 900) : 1);
   tool.place(p[0] + sheetOffset(sim.sheet), p[1], th + p[2]);
   followBit(tool.group.position);
   sim.k = k;
@@ -526,7 +552,7 @@ function highlightLine(n) {
 // --------------------------------------------------------------------- UI ----
 function renderAll() {
   $('#design-name').textContent = S.design_name ? '— ' + S.design_name : '';
-  if (S.app) { $('#app-version').textContent = 'v' + S.app.version; document.title = 'ChipCAM ' + S.app.version; }
+  if (S.app) { $('#app-version').textContent = 'v' + S.app.version; document.title = (S.design_name ? S.design_name + ' — ' : '') + 'ChipCAM ' + S.app.version; }
   $('#empty').classList.toggle('hidden', !!S.design || !!(S.relief && S.relief.result));
   renderRelief();
   renderSheets(); renderParts(); renderOps(); renderTools(); renderLog(); renderWarnings();
@@ -661,7 +687,9 @@ function setView(kind) {
   let d = dirs[kind];
   if (!d) d = camera.position.clone().sub(controls.target).normalize().toArray();
   const v = new THREE.Vector3(...d).normalize();
-  camera.position.copy(c).addScaledVector(v, fit * (kind === 'top' ? 1 : 1.05));
+  const small = Math.max(w, l) < 400;
+  const pad = kind === 'top' ? (small ? 1.18 : 1) : (small ? 1.45 : 1.05);
+  camera.position.copy(c).addScaledVector(v, fit * pad);
   controls.target.copy(c);
   controls.update();
 }
@@ -685,7 +713,7 @@ function canDrag(name) { return arrangeUnlocked && !sim.playing && !partLocked(n
 function syncArrangeBtn() {
   const b = $('#btn-arrange');
   if (!b) return;
-  b.textContent = arrangeUnlocked ? '🔓 Arrange' : '🔒 Arrange';
+  b.innerHTML = '<span class="tb-ico">' + iconSvg(arrangeUnlocked ? 'unlock' : 'lock', 15) + '</span><span>Arrange</span>';
   b.classList.toggle('on', arrangeUnlocked);
   b.setAttribute('aria-pressed', String(arrangeUnlocked));
   b.title = arrangeUnlocked
@@ -936,17 +964,30 @@ $('#tab-tools').addEventListener('change', async (e) => {
   } else return;
   try { setState(await api('/api/settings', body)); toast('Recalculated'); } catch (err) { toast(esc(err.message), true); }
 });
+const TAB_TITLE = { sheets: 'Sheets', parts: 'Parts', ops: 'Operations', relief: 'Relief', tools: 'Tool Library', gcode: 'G-code', log: 'Log' };
 $$('.tabs button').forEach((b) => b.onclick = () => {
   // Clicking the Tool Library tab's title again (or double-clicking it) pops out the manager.
   if (b.dataset.tab === 'tools' && b.classList.contains('active')) { openToolMgr(); return; }
   $$('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+  const title = $('#panel-title'); if (title) title.textContent = TAB_TITLE[b.dataset.tab] || b.dataset.tab;
+  $('#btn-relief')?.classList.toggle('active', b.dataset.tab === 'relief');
   if (b.dataset.tab === 'gcode') highlightLine(sim.line);
 });
 $$('[data-layer]').forEach((c) => { if (c.dataset.layer === 'labels') c.checked = layers.labels; if (c.dataset.layer === 'stock') c.checked = layers.stock; c.onchange = () => { layers[c.dataset.layer] = c.checked; if (c.dataset.layer === 'labels') localStorage.setItem('cam-labels', c.checked ? 'on' : 'off'); if (c.dataset.layer === 'stock') localStorage.setItem('cam-stock', c.checked ? 'on' : 'off'); applyVisibility(); }; });
 $$('[data-view]').forEach((b) => b.onclick = () => setView(b.dataset.view));
-$('#units').value = units;
-$('#units').onchange = (e) => { units = e.target.value; localStorage.setItem('cam-units', units); if (S) { buildSheets(); renderAll(); updateTool(); } };
+function syncUnits() {
+  $$('[data-unit]').forEach((b) => b.classList.toggle('active', b.dataset.unit === units));
+}
+function setUnits(next) {
+  units = next === 'mm' ? 'mm' : 'in';
+  localStorage.setItem('cam-units', units);
+  syncUnits();
+  if (S) { buildSheets(); renderAll(); updateTool(); }
+  if ($('#dlg-tools').open && !localStorage.getItem('cam-tm-units')) { tm.units = units; tmRender(); }
+}
+syncUnits();
+$$('[data-unit]').forEach((b) => b.onclick = () => setUnits(b.dataset.unit));
 
 $('#btn-import').onclick = () => { $('#import-path').value = (S && S.design) || localStorage.getItem('cam-last') || ''; $('#dlg-import').showModal(); };
 $('#dlg-import').addEventListener('close', async () => {
@@ -979,7 +1020,7 @@ $('#btn-export').onclick = async () => {
 };
 
 // Simulation controls.
-function syncPlay() { $('#sim-play').textContent = sim.playing ? '❚❚' : '▶'; }
+function syncPlay() { $('#sim-play').innerHTML = '<span class="tb-ico">' + iconSvg(sim.playing ? 'pause' : 'play', 16).replace(/stroke="[^"]+"/g, 'stroke="#fff"') + '</span>'; }
 $('#sim-play').onclick = () => { if (sim.t >= sim.total) sim.t = 0; sim.playing = !sim.playing; syncPlay(); };
 $('#sim-restart').onclick = () => { sim.t = 0; carveTo(0); updateTool(); };
 $('#sim-scrub').oninput = (e) => { sim.t = (Number(e.target.value) / 10000) * sim.total; carveTo(sim.t); updateTool(); };
@@ -1291,7 +1332,7 @@ function tmRender() {
   const u = tm.units === 'in' ? 'inches · in/min' : 'mm · mm/min';
   $('#tm-sub').innerHTML = 'Feeds &amp; speeds for <b>' + esc(lib.material) + '</b> on <b>' + esc(lib.machine) + '</b> (this job’s material). Other material presets in the file are kept. Units: <b>' + u + '</b>. File: <code>' + esc(lib.file || '–') + '</code>';
   if (lib.source === 'starter') $('#tm-sub').innerHTML += '<br><b>Starter library</b> (generic bits, no tool library of your own yet). <a href="#" id="tm-import-link">Import tool library</a> to use yours; saving a change keeps the starter as your chipcam-tools.json.';
-  $$('#tm-units button').forEach((b) => b.classList.toggle('on', b.dataset.tmu === tm.units));
+  $$('#tm-units button').forEach((b) => { b.classList.toggle('on', b.dataset.tmu === tm.units); b.classList.toggle('active', b.dataset.tmu === tm.units); });
   const cols = '<colgroup><col style="width:34px"><col style="width:26px">' + TM_FIELDS.map((f) => '<col' + (f.w ? ' style="width:' + f.w + 'px"' : '') + '>').join('') + '<col style="width:28px"></colgroup>';
   $('#tm-table').querySelector('colgroup')?.remove();
   $('#tm-table').insertAdjacentHTML('afterbegin', cols);
@@ -1424,7 +1465,6 @@ function tmClose() {
 $('#tm-close').onclick = tmClose;
 $('#tm-cancel').onclick = tmClose;
 $('#dlg-tools').addEventListener('cancel', (e) => { e.preventDefault(); tmClose(); });
-$('#units').addEventListener('change', () => { if ($('#dlg-tools').open && !localStorage.getItem('cam-tm-units')) { tm.units = units; tmRender(); } });
 $('[data-tab="tools"]').addEventListener('dblclick', () => openToolMgr());
 $('#tab-tools').addEventListener('click', (e) => {
   const open = e.target.closest('[data-toolmgr]');
@@ -1482,32 +1522,33 @@ function renderRelief() {
     '<div class="card"><h4>3D relief</h4>' +
     '<p class="muted small">STL, 3MF or a grayscale heightmap (white high). Placed on the stock with X/Y size and Z depth. Z0 is the stock top.</p>' +
     '<div class="kv">' +
-    '<label>Stock X / Y / Z (mm)</label><span><input id="rf-sx" type="number" value="' + (j.stock_x ?? 160) + '"> <input id="rf-sy" type="number" value="' + (j.stock_y ?? 120) + '"> <input id="rf-sz" type="number" value="' + (j.stock_z ?? 18) + '"></span>' +
-    '<label>Relief X / Y / depth (mm)</label><span><input id="rf-x" type="number" value="' + (j.size_x ?? 140) + '"> <input id="rf-y" type="number" value="' + (j.size_y ?? 100) + '"> <input id="rf-z" type="number" value="' + (j.depth ?? 8) + '"></span>' +
-    '<label>Origin X / Y (mm)</label><span><input id="rf-ox" type="number" value="' + (j.origin_x ?? 10) + '"> <input id="rf-oy" type="number" value="' + (j.origin_y ?? 10) + '"></span>' +
+    '<label>Stock X / Y / Z (mm)</label><span><input id="rf-sx" class="dim-input" type="number" value="' + (j.stock_x ?? 160) + '"> <input id="rf-sy" class="dim-input" type="number" value="' + (j.stock_y ?? 120) + '"> <input id="rf-sz" class="dim-input" type="number" value="' + (j.stock_z ?? 18) + '"></span>' +
+    '<label>Relief X / Y / depth (mm)</label><span><input id="rf-x" class="dim-input" type="number" value="' + (j.size_x ?? 140) + '"> <input id="rf-y" class="dim-input" type="number" value="' + (j.size_y ?? 100) + '"> <input id="rf-z" class="dim-input" type="number" value="' + (j.depth ?? 8) + '"></span>' +
+    '<label>Origin X / Y (mm)</label><span><input id="rf-ox" class="dim-input" type="number" value="' + (j.origin_x ?? 10) + '"> <input id="rf-oy" class="dim-input" type="number" value="' + (j.origin_y ?? 10) + '"></span>' +
     '</div>' +
     '<div class="row" style="margin-top:8px;gap:6px;display:flex;flex-wrap:wrap">' +
-    '<button id="rf-sample" class="primary">Sample panel</button>' +
-    '<label class="chip plain">Load file <input id="rf-file" type="file" accept=".stl,.3mf,.png,.jpg,.jpeg" hidden></label>' +
-    '<button id="rf-solve">Recalculate</button></div>' +
+    '<button id="rf-sample" class="tb-btn primary">Sample panel</button>' +
+    '<button type="button" id="rf-load" class="tb-btn">Load file</button>' +
+    '<input id="rf-file" type="file" accept=".stl,.3mf,.png,.jpg,.jpeg" hidden>' +
+    '<button id="rf-solve" class="tb-btn">Recalculate</button></div>' +
     '<p class="muted small" id="rf-name">' + esc(S?.relief?.name || 'No relief loaded') + '</p></div>' +
     '<div class="card"><h4>Roughing</h4><div class="kv">' +
     '<label><input id="rf-rough" type="checkbox" ' + (r.enabled !== false ? 'checked' : '') + '> Enable</label><span></span>' +
     '<label>Strategy</label><select id="rf-rstrat"><option value="zlevel"' + (r.strategy !== 'raster' ? ' selected' : '') + '>Z-level (waterline)</option><option value="raster"' + (r.strategy === 'raster' ? ' selected' : '') + '>Raster</option></select>' +
     '<label>Tool</label><select id="rf-rtool"><option value="endmill"' + (r.tool !== 'ballnose' ? ' selected' : '') + '>Flat end mill</option><option value="ballnose"' + (r.tool === 'ballnose' ? ' selected' : '') + '>Ball nose</option></select>' +
-    '<label>Diameter (mm)</label><input id="rf-rd" type="number" step="0.1" value="' + (r.diameter ?? 6.35) + '">' +
-    '<label>Stepdown (mm)</label><input id="rf-rstep" type="number" step="0.1" value="' + (r.stepdown ?? 2) + '">' +
-    '<label>Stepover (× Ø)</label><input id="rf-rso" type="number" step="0.05" value="' + (r.stepover ?? 0.4) + '">' +
-    '<label>Leave stock (mm)</label><input id="rf-allow" type="number" step="0.05" value="' + (r.allowance ?? 0.4) + '">' +
+    '<label>Diameter (mm)</label><input id="rf-rd" class="dim-input" type="number" step="0.1" value="' + (r.diameter ?? 6.35) + '">' +
+    '<label>Stepdown (mm)</label><input id="rf-rstep" class="dim-input" type="number" step="0.1" value="' + (r.stepdown ?? 2) + '">' +
+    '<label>Stepover (× Ø)</label><input id="rf-rso" class="dim-input" type="number" step="0.05" value="' + (r.stepover ?? 0.4) + '">' +
+    '<label>Leave stock (mm)</label><input id="rf-allow" class="dim-input" type="number" step="0.05" value="' + (r.allowance ?? 0.4) + '">' +
     '</div></div>' +
     '<div class="card"><h4>Finishing</h4><div class="kv">' +
     '<label><input id="rf-fin" type="checkbox" ' + (f.enabled !== false ? 'checked' : '') + '> Enable</label><span></span>' +
     '<label>Tool</label><select id="rf-ftool"><option value="ballnose"' + (f.tool !== 'tapered' ? ' selected' : '') + '>Ball nose</option><option value="tapered"' + (f.tool === 'tapered' ? ' selected' : '') + '>Tapered ball nose</option></select>' +
-    '<label>Diameter (mm)</label><input id="rf-fd" type="number" step="0.1" value="' + (f.diameter ?? 3.175) + '">' +
-    '<label>Tip radius / taper °</label><span><input id="rf-tip" type="number" step="0.1" value="' + (f.tip_radius ?? 0.5) + '"> <input id="rf-tang" type="number" step="0.1" value="' + (f.angle_deg ?? 6.2) + '"></span>' +
+    '<label>Diameter (mm)</label><input id="rf-fd" class="dim-input" type="number" step="0.1" value="' + (f.diameter ?? 3.175) + '">' +
+    '<label>Tip radius / taper °</label><span><input id="rf-tip" class="dim-input" type="number" step="0.1" value="' + (f.tip_radius ?? 0.5) + '"> <input id="rf-tang" class="dim-input" type="number" step="0.1" value="' + (f.angle_deg ?? 6.2) + '"></span>' +
     '<label>Raster angle</label><select id="rf-ang"><option value="0"' + (Number(f.raster_deg) === 0 ? ' selected' : '') + '>0°</option><option value="45"' + (Number(f.raster_deg) === 45 ? ' selected' : '') + '>45°</option><option value="90"' + (Number(f.raster_deg) === 90 ? ' selected' : '') + '>90°</option></select>' +
     '<label><input id="rf-cross" type="checkbox" ' + (f.cross !== false ? 'checked' : '') + '> Cross pass</label><span></span>' +
-    '<label>Stepover (× Ø)</label><input id="rf-fso" type="number" step="0.01" value="' + (f.stepover ?? 0.1) + '">' +
+    '<label>Stepover (× Ø)</label><input id="rf-fso" class="dim-input" type="number" step="0.01" value="' + (f.stepover ?? 0.1) + '">' +
     '</div></div>' +
     '<div class="card"><h4>Boundary</h4><div class="kv">' +
     '<label>Clip to</label><select id="rf-bound"><option value="rect"' + (b.kind !== 'outline' ? ' selected' : '') + '>Rectangle</option><option value="outline"' + (b.kind === 'outline' ? ' selected' : '') + '>Relief outline</option></select>' +
@@ -1526,6 +1567,7 @@ function renderRelief() {
     try { setState(await api('/api/relief/solve', { job: reliefJobFromForm() }), { refit: true }); toast('Relief · ' + (S.relief.result?.estimate || '')); } catch (e) { toast(esc(e.message), true, 9000); }
   };
   const file = $('#rf-file');
+  $('#rf-load').onclick = () => file.click();
   file.onchange = async () => {
     const f = file.files[0];
     if (!f) return;
@@ -1546,6 +1588,8 @@ $('#btn-relief').onclick = async () => {
   reliefMode = true;
   $$('.tabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'relief'));
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-relief'));
+  const title = $('#panel-title'); if (title) title.textContent = TAB_TITLE.relief;
+  $('#btn-relief')?.classList.add('active');
   if (!S?.relief?.result) {
     toast('Building sample relief …');
     try { setState(await api('/api/relief/sample', { job: S?.relief?.job || {} }), { refit: true }); toast('Sample relief · ' + (S.relief.result?.estimate || '')); } catch (e) { toast(esc(e.message), true, 9000); }
@@ -1713,7 +1757,7 @@ function renderPost() {
   const sel = $('#post-select');
   sel.innerHTML = S.posts.map((p) => '<option value="' + esc(p.id) + '"' + (p.id === S.post.id ? ' selected' : '') + '>' + esc(p.name) + (p.tested ? '' : ' (untested)') + '</option>').join('') +
     (S.posts.some((p) => p.id === S.post.id) ? '' : '<option value="' + esc(S.post.id) + '" selected>' + esc(S.post.name) + '</option>');
-  $('#btn-export').textContent = 'Export .' + S.post.extension;
+  const exportLbl = $('#export-label'); if (exportLbl) exportLbl.textContent = 'Export .' + S.post.extension;
   $('#btn-export').title = 'Write ' + S.post.name + ' .' + S.post.extension + ' files beside the .sc file';
   const panel = $('#post-panel');
   if (!panel.classList.contains('hidden') && !panel.contains(document.activeElement)) panel.innerHTML = postOptionsHtml();
@@ -1733,7 +1777,7 @@ $('#btn-post-opts').onclick = (e) => {
 };
 document.addEventListener('click', (e) => {
   const panel = $('#post-panel');
-  if (!panel.classList.contains('hidden') && !panel.contains(e.target) && e.target.id !== 'btn-post-opts') { panel.classList.add('hidden'); $('#btn-post-opts').setAttribute('aria-expanded', 'false'); }
+  if (!panel.classList.contains('hidden') && !panel.contains(e.target) && !$('#btn-post-opts').contains(e.target)) { panel.classList.add('hidden'); $('#btn-post-opts').setAttribute('aria-expanded', 'false'); }
 });
 $('#post-panel').addEventListener('change', (e) => {
   const t = e.target;
@@ -1751,3 +1795,50 @@ $('#post-panel').addEventListener('change', (e) => {
   if (t.dataset.optstr) return savePost({ [t.dataset.optstr]: t.value.trim() });
   if (t.dataset.optsel) return savePost({ [t.dataset.optsel]: t.value });
 });
+
+// ---- Theme (same Light / Dark / Slate Blue / System choices as ChipCAD) ----
+function syncThemeButtons() {
+  const pref = getThemePref();
+  document.querySelectorAll('#theme-picker .sp-theme-btn').forEach((b) => {
+    const on = b.dataset.themeChoice === pref;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+function applyViewportTheme() {
+  const tv = themeView();
+  scene.background = new THREE.Color(tv.bg);
+  hemi.color.setHex(tv.hemiSky);
+  hemi.groundColor.setHex(tv.hemiGnd);
+  if (S) { buildSheets(); buildParts(); }
+}
+function applyTheme(pref, persist) {
+  if (!THEME_CHOICES.includes(pref)) pref = 'light';
+  if (persist) { try { localStorage.setItem(THEME_KEY, pref); } catch (_) {} }
+  const eff = resolveTheme(pref);
+  document.documentElement.setAttribute('data-theme', eff);
+  document.documentElement.setAttribute('data-theme-pref', pref);
+  syncThemeButtons();
+  applyViewportTheme();
+}
+applyTheme(getThemePref(), false);
+document.querySelectorAll('#theme-picker .sp-theme-btn').forEach((b) => {
+  b.addEventListener('click', (e) => { e.stopPropagation(); applyTheme(b.dataset.themeChoice, true); });
+});
+if (themeMedia) themeMedia.addEventListener('change', () => { if (getThemePref() === 'system') applyTheme('system', false); });
+$('#btn-settings').onclick = (e) => {
+  e.stopPropagation();
+  const pop = $('#settings-popover');
+  const open = pop.classList.contains('hidden');
+  pop.classList.toggle('hidden', !open);
+  $('#btn-settings').setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('click', (e) => {
+  const pop = $('#settings-popover');
+  if (!pop || pop.classList.contains('hidden')) return;
+  if (!pop.contains(e.target) && e.target.id !== 'btn-settings' && !$('#btn-settings').contains(e.target)) {
+    pop.classList.add('hidden');
+    $('#btn-settings').setAttribute('aria-expanded', 'false');
+  }
+});
+window.chipcamTheme = { get: getThemePref, set: (p) => applyTheme(p, true), resolved: () => resolveTheme(getThemePref()) };

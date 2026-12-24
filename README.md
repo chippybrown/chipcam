@@ -84,7 +84,7 @@ crates/cam-core     library: import, part recognition, layout model (.cam.json),
                     toolpath solve + Masso post, G-code parser for the preview/sim
 crates/cam-server   the chipcam binary: tiny std-only HTTP server on 127.0.0.1:7842 with the
                     web UI embedded, plus headless "export" and "capture" subcommands
-web/                Three.js UI (no build step): index.html, style.css, app.js, sim.js
+web/                Three.js UI (no build step): index.html, chip-theme.css (shared Chip family tokens), style.css, icons.js, app.js, sim.js
 examples/           dado-box-16x16.sc test design
 scripts/smoke.py    headless browser check (zero console errors + screenshots)
 solidcraft-bridge/  "ChipCAM" ribbon-button plugin for SolidCraft
