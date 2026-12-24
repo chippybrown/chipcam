@@ -1,6 +1,6 @@
 ( JOB: dado-box-16x16 Sheet 2 6mm )
 ( Sheet 2 of 2 )
-( Generated 2026-01-02 by ChipCAM 0.5.1 )
+( Generated 2026-01-02 by ChipCAM 0.6.0 )
 ( Post: Mach3 / Mach4 )
 ( Units: millimetres )
 ( Sheet size: 1219.2 mm x 2438.4 mm x 6 mm )
