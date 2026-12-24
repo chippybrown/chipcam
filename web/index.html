@@ -4,30 +4,89 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChipCAM</title>
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>
+  (function () {
+    var pref = 'light';
+    try { pref = localStorage.getItem('chipcam.theme') || 'light'; } catch (e) {}
+    if (['light', 'dark', 'slate-blue', 'system'].indexOf(pref) < 0) pref = 'light';
+    var eff = pref;
+    if (pref === 'system') {
+      eff = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    document.documentElement.setAttribute('data-theme', eff);
+    document.documentElement.setAttribute('data-theme-pref', pref);
+  })();
+</script>
+<link rel="icon" href="favicon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="chip-logo.png">
+<link rel="stylesheet" href="chip-theme.css">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
-<header id="topbar">
-  <div class="brand"><img src="favicon.svg" alt=""> ChipCAM <span id="app-version" class="muted"></span> <span id="design-name" class="muted"></span></div>
-  <div class="group">
-    <button id="btn-import" title="Import a SolidCraft .sc design (read-only)">Import .sc</button>
-    <button id="btn-reimport" title="Re-read the design after editing it in SolidCraft; keeps your layout and rules">Re-import</button>
-    <button id="btn-autonest" title="Lay every part out again automatically">Auto-Nest</button>
-    <button id="btn-arrange" aria-pressed="false" title="Arrange is locked">🔒 Arrange</button>
-    <span id="post-box" class="group" title="The controller the G-code is written for">
+<header class="toolbar" id="topbar">
+  <div class="brand" title="ChipCAM">
+    <img class="brand-icon" src="chip-logo.png" width="22" height="22" alt="" aria-hidden="true" draggable="false">
+    <span>ChipCAM</span>
+    <span id="app-version" class="ver-btn"></span>
+    <span id="design-name" class="muted"></span>
+  </div>
+  <div class="tb-sep"></div>
+  <div class="tb-group group">
+    <button id="btn-import" class="tb-btn" title="Import a SolidCraft .sc design (read-only)"><span class="tb-ico" data-icon="import"></span><span>Import .sc</span></button>
+    <button id="btn-reimport" class="tb-btn" title="Re-read the design after editing it in SolidCraft; keeps your layout and rules"><span class="tb-ico" data-icon="reimport"></span><span>Re-import</span></button>
+    <button id="btn-autonest" class="tb-btn" title="Lay every part out again automatically"><span class="tb-ico" data-icon="nest"></span><span>Auto-Nest</span></button>
+    <button id="btn-arrange" class="tb-btn" aria-pressed="false" title="Arrange is locked"><span class="tb-ico" data-icon="lock"></span><span>Arrange</span></button>
+    <span id="post-box" class="tb-group group" title="The controller the G-code is written for">
       <select id="post-select" aria-label="Post processor"></select>
-      <button id="btn-post-opts" aria-expanded="false" title="Options for the G-code: park, dust collector, coolant, comments and more">Post options ▾</button>
+      <button id="btn-post-opts" class="tb-btn" aria-expanded="false" title="Options for the G-code: park, dust collector, coolant, comments and more"><span class="tb-ico" data-icon="post"></span><span>Post options ▾</span></button>
+      <div id="post-panel" class="hidden" role="dialog" aria-label="Post options"></div>
     </span>
-    <button id="btn-export" class="primary" title="Write the .nc files beside the .sc file">Export .nc</button>
-    <div id="post-panel" class="hidden" role="dialog" aria-label="Post options"></div>
+    <button id="btn-export" class="tb-btn primary" title="Write the .nc files beside the .sc file"><span class="tb-ico" data-icon="export" data-icon-mono></span><span id="export-label">Export .nc</span></button>
   </div>
-  <div class="group">
+  <div class="tb-spacer"></div>
+  <div class="tb-group group right">
+    <div class="seg-toggle" id="units" title="Display units">
+      <button type="button" class="seg-btn" data-unit="in">in</button>
+      <button type="button" class="seg-btn" data-unit="mm">mm</button>
+    </div>
+    <div class="settings-wrap">
+      <button id="btn-settings" class="tb-btn icon-only" title="Settings: theme and appearance" aria-expanded="false">
+        <span class="tb-ico" data-icon="settings" data-icon-mono data-icon-size="16"></span>
+      </button>
+      <div id="settings-popover" class="settings-popover hidden">
+        <div class="sp-title">Settings</div>
+        <div class="sp-section">Theme</div>
+        <div class="sp-theme-grid" id="theme-picker" role="radiogroup" aria-label="Theme">
+          <button type="button" class="sp-theme-btn" data-theme-choice="light" role="radio" title="Light: classic bright workspace"><span class="sp-theme-dot light"></span><span>Light</span></button>
+          <button type="button" class="sp-theme-btn" data-theme-choice="dark" role="radio" title="Dark: low-glare charcoal"><span class="sp-theme-dot dark"></span><span>Dark</span></button>
+          <button type="button" class="sp-theme-btn" data-theme-choice="slate-blue" role="radio" title="Slate Blue: cool blue low-glare"><span class="sp-theme-dot slate-blue"></span><span>Slate Blue</span></button>
+          <button type="button" class="sp-theme-btn" data-theme-choice="system" role="radio" title="System: follow this computer"><span class="sp-theme-dot system"></span><span>System</span></button>
+        </div>
+        <div class="sp-help">Same Light, Dark, Slate Blue and System choices as ChipCAD.</div>
+        <div class="sp-section">Units</div>
+        <div class="sp-row">
+          <span class="sp-label">Display units</span>
+          <div class="seg-toggle" id="units-settings">
+            <button type="button" class="seg-btn" data-unit="in">in</button>
+            <button type="button" class="seg-btn" data-unit="mm">mm</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="cad-top-ribbon" id="cam-ribbon">
+  <div class="tb-group group">
     <span class="label">View</span>
-    <button data-view="top">Top</button><button data-view="iso">Iso</button><button data-view="front">Front</button><button data-view="fit" title="Fit the active sheet">Fit</button>
+    <button class="tb-btn" data-view="top" title="Top view"><span class="tb-ico" data-icon="top"></span><span>Top</span></button>
+    <button class="tb-btn" data-view="iso" title="Iso view"><span class="tb-ico" data-icon="iso"></span><span>Iso</span></button>
+    <button class="tb-btn" data-view="front" title="Front view"><span class="tb-ico" data-icon="front"></span><span>Front</span></button>
+    <button class="tb-btn" data-view="fit" title="Fit the active sheet"><span class="tb-ico" data-icon="fit"></span><span>Fit</span></button>
   </div>
-  <div class="group layers">
+  <div class="tb-sep"></div>
+  <div class="tb-group group layers">
     <label class="chip cut"><input type="checkbox" data-layer="cut" checked> Cut</label>
     <label class="chip ramp"><input type="checkbox" data-layer="ramp" checked> Ramp</label>
     <label class="chip plunge"><input type="checkbox" data-layer="plunge" checked> Plunge/Retract</label>
@@ -38,54 +97,56 @@
     <label class="chip plain" title="Show or hide the part name labels on the sheets"><input type="checkbox" data-layer="labels" checked> Labels</label>
     <label class="chip plain" title="Only draw the toolpath the simulation has run so far"><input type="checkbox" data-layer="trail"> Trail</label>
   </div>
-  <div class="group right">
-    <select id="units" title="Display units"><option value="in">in</option><option value="mm">mm</option></select>
-  </div>
-</header>
+</div>
 
-<aside id="sidebar">
-  <nav class="tabs">
-    <button data-tab="sheets" class="active">Sheets</button>
-    <button data-tab="parts">Parts</button>
-    <button data-tab="ops">Operations</button>
-    <button data-tab="tools" title="Tool Library (double-click to pop out the manager)">Tool Library ⤢</button>
-    <button data-tab="gcode">G-code</button>
-    <button data-tab="log">Log</button>
+<div class="workspace">
+  <nav class="cad-left-dock tabs" aria-label="ChipCAM panels">
+    <button type="button" class="cc-dock-btn active" data-tab="sheets" title="Sheets"><span data-icon="sheets" data-icon-size="18"></span></button>
+    <button type="button" class="cc-dock-btn" data-tab="parts" title="Parts"><span data-icon="parts" data-icon-size="18"></span></button>
+    <button type="button" class="cc-dock-btn" data-tab="ops" title="Operations"><span data-icon="ops" data-icon-size="18"></span></button>
+    <button type="button" class="cc-dock-btn" data-tab="tools" title="Tool Library (double-click to pop out the manager)"><span data-icon="tools" data-icon-size="18"></span></button>
+    <div class="cc-dock-sep"></div>
+    <button type="button" class="cc-dock-btn" data-tab="gcode" title="G-code"><span data-icon="gcode" data-icon-size="18"></span></button>
+    <button type="button" class="cc-dock-btn" data-tab="log" title="Log"><span data-icon="log" data-icon-size="18"></span></button>
   </nav>
-  <section id="tab-sheets" class="tab active"></section>
-  <section id="tab-parts" class="tab"></section>
-  <section id="tab-ops" class="tab"></section>
-  <section id="tab-tools" class="tab"></section>
-  <section id="tab-gcode" class="tab"><pre id="gcode"></pre></section>
-  <section id="tab-log" class="tab"></section>
-</aside>
 
-<main id="viewport">
-  <div id="selbar" class="hidden">
-    <span id="sel-name"></span>
-    <button id="sel-rot" title="Rotate 90° (R)">⟲ Rotate 90°</button>
-    <button id="sel-flip" title="Turn over (F)">⇋ Flip</button>
-    <button id="sel-excl" title="Leave out of the cut (X)">Exclude</button>
-    <select id="sel-sheet" title="Move to another sheet of the same thickness"></select>
-  </div>
-  <div id="hint">Click a part to select · unlock <b>Arrange</b> to drag parts · middle-drag orbit · Shift+middle-drag or right-drag pan · scroll zoom · <b>R</b> rotate · <b>F</b> flip · <b>X</b> exclude · <b>Space</b> play</div>
-  <div id="warnbox" class="hidden"></div>
-  <div id="empty" class="hidden">
-    <h2>No design loaded</h2>
-    <p>Click <b>Import .sc</b> and give the path of a SolidCraft design.<br>ChipCAM only reads it; all CAM settings live in <code>&lt;design&gt;.cam.json</code> beside it.</p>
-  </div>
-  <div id="toast"></div>
-</main>
+  <aside id="sidebar" class="sidebar">
+    <div class="panel-header"><span id="panel-title">Sheets</span></div>
+    <section id="tab-sheets" class="tab active"></section>
+    <section id="tab-parts" class="tab"></section>
+    <section id="tab-ops" class="tab"></section>
+    <section id="tab-tools" class="tab"></section>
+    <section id="tab-gcode" class="tab"><pre id="gcode"></pre></section>
+    <section id="tab-log" class="tab"></section>
+  </aside>
 
-<footer id="simbar">
-  <button id="sim-restart" title="Back to the start (Home)">⏮</button>
-  <button id="sim-play" class="primary" title="Play / pause (Space)">▶</button>
+  <main id="viewport">
+    <div id="selbar" class="hidden">
+      <span id="sel-name"></span>
+      <button id="sel-rot" class="tb-btn" title="Rotate 90° (R)"><span class="tb-ico" data-icon="rotate"></span><span>Rotate 90°</span></button>
+      <button id="sel-flip" class="tb-btn" title="Turn over (F)"><span class="tb-ico" data-icon="flip"></span><span>Flip</span></button>
+      <button id="sel-excl" class="tb-btn" title="Leave out of the cut (X)"><span class="tb-ico" data-icon="exclude"></span><span>Exclude</span></button>
+      <select id="sel-sheet" title="Move to another sheet of the same thickness"></select>
+    </div>
+    <div id="hint">Click a part to select · unlock <b>Arrange</b> to drag parts · middle-drag orbit · Shift+middle-drag or right-drag pan · scroll zoom · <b>R</b> rotate · <b>F</b> flip · <b>X</b> exclude · <b>Space</b> play</div>
+    <div id="warnbox" class="hidden"></div>
+    <div id="empty" class="hidden">
+      <h2>No design loaded</h2>
+      <p>Click <b>Import .sc</b> and give the path of a SolidCraft design.<br>ChipCAM only reads it; all CAM settings live in <code>&lt;design&gt;.cam.json</code> beside it.</p>
+    </div>
+    <div id="toast"></div>
+  </main>
+</div>
+
+<footer id="simbar" class="statusbar">
+  <button id="sim-restart" class="tb-btn icon-only" title="Back to the start (Home)"><span class="tb-ico" data-icon="restart"></span></button>
+  <button id="sim-play" class="primary" title="Play / pause (Space)"><span class="tb-ico" data-icon="play" data-icon-mono></span></button>
   <select id="sim-sheet" title="Sheet to simulate"></select>
   <input id="sim-scrub" type="range" min="0" max="10000" value="0" step="1">
   <select id="sim-speed" title="Simulation speed">
     <option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="25">25×</option><option value="50">50×</option><option value="100">100×</option>
   </select>
-  <button id="sim-follow" class="chip plain" title="Follow Bit: keep the bit centred in the view while the simulation runs (zoom and orbit still work; panning turns it off)" aria-pressed="false">Follow Bit</button>
+  <button id="sim-follow" class="chip-btn" title="Follow Bit: keep the bit centred in the view while the simulation runs (zoom and orbit still work; panning turns it off)" aria-pressed="false"><span class="tb-ico" data-icon="follow"></span><span>Follow Bit</span></button>
   <div id="readout">
     <span id="ro-tool" class="tool">T–</span>
     <span id="ro-xyz">X – Y – Z –</span>
@@ -99,7 +160,7 @@
 <dialog id="dlg-tools" class="toolmgr">
   <div class="tm-top">
     <div><h3>Tool Library <span class="muted" id="tm-file">· chipcam-tools.json</span></h3><div id="tm-sub" class="muted"></div></div>
-    <div class="tm-actions"><span id="tm-units" class="tm-units" title="Units shown and edited in the Tool Library (saved to the file as mm either way)"><button type="button" data-tmu="mm">mm</button><button type="button" data-tmu="in">in</button></span><button id="tm-add" title="Add another tool number">+ Add Tool #</button><button id="tm-import" title="Import a tool library from a JSON file (ChipCAM or Fusion 360 export)">Import…</button><button id="tm-export" title="Download the tool library as chipcam-tools.json">Export</button><button id="tm-cancel">Cancel</button><button id="tm-save" class="primary" disabled>Save Tool Library</button><button id="tm-close" class="x" title="Close (Esc)">×</button></div>
+    <div class="tm-actions"><span id="tm-units" class="tm-units seg-toggle" title="Units shown and edited in the Tool Library (saved to the file as mm either way)"><button type="button" class="seg-btn" data-tmu="mm">mm</button><button type="button" class="seg-btn" data-tmu="in">in</button></span><button id="tm-add" title="Add another tool number">+ Add Tool #</button><button id="tm-import" title="Import a tool library from a JSON file (ChipCAM or Fusion 360 export)">Import…</button><button id="tm-export" title="Download the tool library as chipcam-tools.json">Export</button><button id="tm-cancel">Cancel</button><button id="tm-save" class="primary" disabled>Save Tool Library</button><button id="tm-close" class="x" title="Close (Esc)">×</button></div>
   </div>
   <div class="tm-tabs"><button type="button" data-tmtab="tools" class="active">Tools</button><button type="button" data-tmtab="rules">Rules</button></div>
   <div id="tm-err" class="tm-err"></div>
@@ -125,7 +186,7 @@
   <form method="dialog">
     <h3>Import a SolidCraft design</h3>
     <p class="muted">Full path of the <code>.sc</code> file on this computer. It is read with <code>solidcraft-cli</code> and never changed.</p>
-    <input id="import-path" type="text" spellcheck="false" placeholder="C:\Users\you\Documents\SolidCraft\My Projects\cabinet.sc">
+    <input id="import-path" class="dim-input" type="text" spellcheck="false" placeholder="C:\Users\you\Documents\SolidCraft\My Projects\cabinet.sc">
     <menu><button value="cancel">Cancel</button><button id="import-go" value="ok" class="primary">Import</button></menu>
   </form>
 </dialog>
