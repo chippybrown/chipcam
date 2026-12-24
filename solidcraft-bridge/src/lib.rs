@@ -48,7 +48,7 @@ fn send() -> Result<Value, PluginError> {
         "design": path,
         "snapshot": snapshot,
         "unsaved": unsaved,
-        "from": "SolidCraft ChipCAM 0.5.1",
+        "from": "SolidCraft ChipCAM 0.6.0",
         "document_id": info.get("document_id").cloned().unwrap_or(Value::Null),
         "modified_ns": info.get("disk").and_then(|d| d.get("modified_ns")).cloned().unwrap_or(Value::Null),
     });

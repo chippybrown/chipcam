@@ -1,7 +1,7 @@
 {
   "id": "chipcam",
   "name": "ChipCAM",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Open the current design in ChipCAM (sheet nesting, Masso toolpaths, simulation), including changes not saved yet. It saves a copy into ChipCAM's handoff folder; the design's own file is not changed.",
   "capabilities": [
     "commands@0.2"

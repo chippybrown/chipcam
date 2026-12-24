@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-24
+
 - ChipCAM now uses the same look as ChipCAD: milled-chip logo, blue brand, shared colours and type, icon toolbar, left dock and panel, dialogs, number fields, and Light / Dark / Slate Blue / System themes. Shared tokens live in `web/chip-theme.css` (see `docs/chip-theme.md`). CAM logic and G-code output are unchanged.
 - **3D relief machining**: load an STL, 3MF or grayscale heightmap, place it on the stock, then Z-level or raster rough and ball-nose (or tapered ball-nose) finish with drop-cutter compensation. Clip to a rectangle or the relief outline, optional cut-out, toolpath preview, cut simulation and time estimate. Masso G-code ends with Z retract/home while the spindle still runs, then M5, G30 and M30. `chipcam relief [file]`.
 - Tool Library pop-out: new **Tools** and **Rules** tabs; the cut rules moved out of the side panel into the Rules tab.
