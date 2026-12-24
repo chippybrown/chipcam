@@ -18,6 +18,7 @@ export const ICONS = {
   sheets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1.5" fill="currentColor" fill-opacity="0.08"/><rect x="6" y="7" width="6" height="5"/><rect x="14" y="7" width="4" height="5"/><rect x="6" y="14" width="12" height="3" fill="currentColor" fill-opacity="0.16"/></svg>',
   parts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="8" height="14" rx="1.2" fill="currentColor" fill-opacity="0.16"/><rect x="13" y="5" width="8" height="6" rx="1.2"/><rect x="13" y="13" width="8" height="6" rx="1.2" fill="currentColor" fill-opacity="0.12"/></svg>',
   ops: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 17L14 7l3 3-10 10H4v-3z" fill="currentColor" fill-opacity="0.14"/><path d="M13 8l3 3"/><circle cx="18.5" cy="5.5" r="1.6" fill="currentColor"/></svg>',
+  relief: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 18c2.2-5.4 4.2-8.2 6.2-8.2 1.6 0 2.2 2.4 3.6 2.4 1.6 0 2.6-3.4 6.2-6.2" fill="currentColor" fill-opacity="0.14"/><path d="M4 18h16"/><path d="M7.2 14.2c1.1-1.8 2-2.8 3-2.8.8 0 1.2 1.3 2 1.3.9 0 1.6-1.8 3.4-3.4" opacity="0.7"/></svg>',
   tools: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5-2 2-5-5z" fill="currentColor" fill-opacity="0.16"/><path d="M12.5 8.5L5 16v3h3l7.5-7.5"/><path d="M4 20h7"/></svg>',
   gcode: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 7L4 12l4 5"/><path d="M16 7l4 5-4 5"/><path d="M13 5l-2 14"/></svg>',
   log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h9"/></svg>',
@@ -47,7 +48,7 @@ export const ICON_CATEGORY = {
   nest: 'create', tools: 'create', play: 'create', pause: 'create', restart: 'create',
   arrange: 'transform', rotate: 'transform', flip: 'transform', lock: 'transform', unlock: 'transform',
   top: 'measure', iso: 'measure', front: 'measure', fit: 'measure', follow: 'measure',
-  ops: 'cut', exclude: 'cut',
+  ops: 'cut', exclude: 'cut', relief: 'cut',
   parts: 'select',
 };
 

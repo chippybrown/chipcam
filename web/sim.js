@@ -96,9 +96,9 @@ export class StockSim {
   }
   reset() { this.h.fill(this.t); this.dirty = true; }
   /** A flat end mill of radius r with its tip at (x, y, z), program coordinates. */
-  stamp(x, y, z, r) {
+  stamp(x, y, z, r, ball = false) {
     const zz = this.t + z;
-    if (zz >= this.t) return;
+    if (zz >= this.t && !ball) return;
     const c = this.cell, nx = this.nx, ny = this.ny;
     const i0 = Math.max(0, Math.floor((x - r - this.x0) / c)), i1 = Math.min(nx - 1, Math.ceil((x + r - this.x0) / c));
     const j0 = Math.max(0, Math.floor((y - r - this.y0) / c)), j1 = Math.min(ny - 1, Math.ceil((y + r - this.y0) / c));
@@ -107,18 +107,21 @@ export class StockSim {
       const dy = this.y0 + j * c - y, row = j * nx;
       for (let i = i0; i <= i1; i++) {
         const dx = this.x0 + i * c - x;
-        if (dx * dx + dy * dy <= r2 && this.h[row + i] > zz) { this.h[row + i] = zz; this.dirty = true; }
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        const cut = ball ? zz + r - Math.sqrt(Math.max(0, r2 - d2)) : zz;
+        if (cut < this.t && this.h[row + i] > cut) { this.h[row + i] = cut; this.dirty = true; }
       }
     }
   }
   /** Sweep the bit from a to b over fraction [f0, f1] of the move. */
-  sweep(a, b, r, f0, f1) {
+  sweep(a, b, r, f0, f1, ball = false) {
     if (a[2] >= 0 && b[2] >= 0) return;
     const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (f1 - f0);
     const n = Math.max(1, Math.ceil(len / (this.cell * 0.5)));
     for (let k = 0; k <= n; k++) {
       const t = f0 + (f1 - f0) * k / n;
-      this.stamp(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, r);
+      this.stamp(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, r, ball);
     }
   }
   sync() { if (this.dirty) { this.tex.needsUpdate = true; this.dirty = false; } }

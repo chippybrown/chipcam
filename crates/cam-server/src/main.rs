@@ -12,6 +12,7 @@ use chipcam_core::project::{self, CamFile, Placement};
 use chipcam_core::tool_library::{self, ToolEdit};
 use chipcam_core::tool_library_io;
 use chipcam_core::post;
+use chipcam_core::relief_job::{self, ReliefJob, ReliefModel, ReliefSolve};
 use chipcam_core::toolpaths::{self, Solve, SolveOptions};
 use chipcam_engine::library::Library;
 use serde_json::{json, Value};
@@ -71,6 +72,9 @@ struct App {
     log: Vec<String>,
     /// Bumped every time a different design is loaded, so an open browser tab knows to reload.
     rev: u64,
+    relief_job: ReliefJob,
+    relief_model: Option<ReliefModel>,
+    relief_solve: Option<ReliefSolve>,
     /// Last time a browser asked for state: tells the watcher whether a tab is already open.
     last_ui: Option<Instant>,
     notice: Option<String>,
@@ -349,7 +353,33 @@ impl App {
             "library": self.library_view(),
             "rev": self.rev,
             "notice": self.notice,
+            "relief": self.relief_state(),
         })
+    }
+
+    fn relief_state(&self) -> Value {
+        json!({
+            "job": self.relief_job,
+            "name": self.relief_model.as_ref().map(|m| m.name.clone()),
+            "loaded": self.relief_model.is_some(),
+            "result": self.relief_solve.as_ref().map(|s| &s.result),
+            "warnings": self.relief_solve.as_ref().map(|s| s.warnings.clone()).unwrap_or_default(),
+        })
+    }
+
+    fn relief_solve_now(&mut self) -> Result<(), String> {
+        let model = self.relief_model.as_ref().ok_or("load a relief mesh, 3MF or heightmap first")?;
+        let solve = relief_job::solve_relief(&self.relief_job, model)?;
+        self.note(format!(
+            "relief {}: {} ops, {}, {} G-code lines",
+            model.name,
+            solve.result.ops.len(),
+            solve.result.estimate,
+            solve.result.gcode_lines
+        ));
+        self.relief_solve = Some(solve);
+        self.rev += 1;
+        Ok(())
     }
 }
 
@@ -448,7 +478,7 @@ fn arg_value(args: &[String], name: &str) -> Option<String> {
 }
 
 fn positional(args: &[String]) -> Vec<String> {
-    let with_value = ["--port", "--cli", "--tools", "--web", "--out", "--handoff", "--post"];
+    let with_value = ["--port", "--cli", "--tools", "--web", "--out", "--handoff", "--post", "--job"];
     let mut out = vec![];
     let mut skip = false;
     for a in args {
@@ -470,13 +500,41 @@ fn positional(args: &[String]) -> Vec<String> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!("ChipCAM {VERSION}\n\n  chipcam [design.sc] [--port 7842] [--cli PATH] [--tools FILE] [--web DIR] [--no-open]\n  chipcam --watch [--handoff DIR]   also load designs sent from SolidCraft (ChipCAM)\n  chipcam export <design.sc> [--out DIR] [--cli PATH] [--tools FILE] [--post NAME|FILE] [--compact]\n                       --post: masso (default), linuxcnc, mach, grbl, fanuc, or a custom .post.json; kept in the job's .cam.json\n                       --compact: no header or part comments (for very large files)\n  chipcam capture <design.sc> <fixture.json>\n");
+        println!("ChipCAM {VERSION}\n\n  chipcam [design.sc] [--port 7842] [--cli PATH] [--tools FILE] [--web DIR] [--no-open]\n  chipcam --watch [--handoff DIR]   also load designs sent from SolidCraft (ChipCAM)\n  chipcam export <design.sc> [--out DIR] [--cli PATH] [--tools FILE] [--post NAME|FILE] [--compact]\n                       --post: masso (default), linuxcnc, mach, grbl, fanuc, or a custom .post.json; kept in the job's .cam.json\n                       --compact: no header or part comments (for very large files)\n  chipcam capture <design.sc> <fixture.json>\n  chipcam relief [model.stl|model.3mf|heightmap.png] [--out FILE] [--job job.json]\n                       3D relief: rough + finish, Masso G-code. No file: the built-in sample panel.\n");
         return;
     }
     let tools_arg = arg_value(&args, "--tools").map(PathBuf::from);
     let mut app = App { cli: arg_value(&args, "--cli").map(PathBuf::from), tools_path: None, tools_arg, ..App::default() };
     let pos = positional(&args);
     match pos.first().map(String::as_str) {
+        Some("relief") => {
+            let mut job = ReliefJob::default();
+            if let Some(p) = arg_value(&args, "--job") {
+                match std::fs::read_to_string(&p).ok().and_then(|t| serde_json::from_str(&t).ok()) {
+                    Some(j) => job = j,
+                    None => die(&format!("couldn't read relief job {p}")),
+                }
+            }
+            let model = if let Some(path) = pos.get(1) {
+                let bytes = std::fs::read(path).unwrap_or_else(|e| die(&format!("{path}: {e}")));
+                let name = Path::new(path).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+                relief_job::load_relief(&job, &name, &bytes).unwrap_or_else(|e| die(&e))
+            } else {
+                relief_job::sample_model(&job).unwrap_or_else(|e| die(&e))
+            };
+            let solve = relief_job::solve_relief(&job, &model).unwrap_or_else(|e| die(&e));
+            let out = arg_value(&args, "--out").unwrap_or_else(|| solve.result.file_name.clone());
+            std::fs::write(&out, &solve.result.gcode).unwrap_or_else(|e| die(&e.to_string()));
+            println!("{}", serde_json::to_string_pretty(&json!({
+                "file": out,
+                "model": model.name,
+                "ops": solve.result.ops.iter().map(|o| json!({"name": o.name, "kind": o.kind, "tool": o.tool, "passes": o.passes, "depth": o.depth})).collect::<Vec<_>>(),
+                "estimate": solve.result.estimate,
+                "seconds": solve.result.seconds,
+                "lines": solve.result.gcode_lines,
+                "warnings": solve.warnings,
+            })).unwrap_or_default());
+        }
         Some("export") => {
             let Some(design) = pos.get(1) else { die("export needs a design.sc") };
             if let Err(e) = app.import(Path::new(design)) {
@@ -828,6 +886,84 @@ fn handle(app: &mut App, mut stream: TcpStream, web: Option<&Path>) -> std::io::
                 Err(e) => json_err(&mut stream, &e),
             }
         }
+        ("GET", "/api/relief") => json_ok(&mut stream, &app.relief_state()),
+        ("POST", "/api/relief/sample") => {
+            if body.get("job").is_some() {
+                if let Ok(j) = serde_json::from_value::<ReliefJob>(body["job"].clone()) {
+                    app.relief_job = j;
+                }
+            }
+            match relief_job::sample_model(&app.relief_job) {
+                Ok(m) => {
+                    app.relief_model = Some(m);
+                    match app.relief_solve_now() {
+                        Ok(()) => json_ok(&mut stream, &app.state()),
+                        Err(e) => json_err(&mut stream, &e),
+                    }
+                }
+                Err(e) => json_err(&mut stream, &e),
+            }
+        }
+        ("POST", "/api/relief/load") => {
+            if let Some(j) = body.get("job") {
+                if let Ok(job) = serde_json::from_value::<ReliefJob>(j.clone()) {
+                    app.relief_job = job;
+                }
+            }
+            let path = body.get("path").and_then(Value::as_str).unwrap_or("");
+            match std::fs::read(path) {
+                Ok(bytes) => {
+                    let name = Path::new(path).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "relief".into());
+                    match relief_job::load_relief(&app.relief_job, &name, &bytes) {
+                        Ok(m) => {
+                            app.relief_model = Some(m);
+                            match app.relief_solve_now() {
+                                Ok(()) => json_ok(&mut stream, &app.state()),
+                                Err(e) => json_err(&mut stream, &e),
+                            }
+                        }
+                        Err(e) => json_err(&mut stream, &e),
+                    }
+                }
+                Err(e) => json_err(&mut stream, &format!("couldn't read {path}: {e}")),
+            }
+        }
+        ("POST", "/api/relief/file") => {
+            let name = req.query.get("name").cloned().unwrap_or_else(|| "relief.stl".into());
+            match relief_job::load_relief(&app.relief_job, &name, &req.body) {
+                Ok(m) => {
+                    app.relief_model = Some(m);
+                    match app.relief_solve_now() {
+                        Ok(()) => json_ok(&mut stream, &app.state()),
+                        Err(e) => json_err(&mut stream, &e),
+                    }
+                }
+                Err(e) => json_err(&mut stream, &e),
+            }
+        }
+        ("POST", "/api/relief/solve") => {
+            if let Ok(j) = serde_json::from_value::<ReliefJob>(body.get("job").cloned().unwrap_or(body.clone())) {
+                app.relief_job = j;
+            }
+            // Re-place the model if size/depth/origin changed: reload from the kept mesh by resampling the sample, or keep the current mesh if it was a file.
+            if app.relief_model.as_ref().is_some_and(|m| m.name == "sample-lion-panel") {
+                match relief_job::sample_model(&app.relief_job) {
+                    Ok(m) => app.relief_model = Some(m),
+                    Err(e) => return json_err(&mut stream, &e),
+                }
+            }
+            match app.relief_solve_now() {
+                Ok(()) => json_ok(&mut stream, &app.state()),
+                Err(e) => json_err(&mut stream, &e),
+            }
+        }
+        ("GET", "/api/relief/gcode") => match &app.relief_solve {
+            Some(s) => {
+                let cd = format!("Content-Disposition: attachment; filename=\"{}\"\r\n", s.result.file_name.replace('"', ""));
+                respond(&mut stream, "200 OK", "text/plain; charset=utf-8", s.result.gcode.as_bytes(), if req.query.contains_key("download") { &cd } else { "" })
+            }
+            None => respond(&mut stream, "404 Not Found", "text/plain", b"no relief program", ""),
+        },
         ("GET", "/api/gcode") => {
             let i: usize = req.query.get("sheet").and_then(|s| s.parse().ok()).unwrap_or(0);
             match app.solve.sheets.get(i) {
