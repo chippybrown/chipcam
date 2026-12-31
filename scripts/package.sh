@@ -32,6 +32,9 @@ cp -R "$plugin/chipcam" "$stage/plugin/chipcam"
 cp "$plugin/chipcam-plugin.zip" "$stage/chipcam-plugin.zip"
 cp "$root/crates/cam-core/tests/fixtures/chipcam-tools-starter.json" "$stage/chipcam-tools-starter.json"
 
+# License files ship in every download, including Windows.
+cp "$root/LICENSE" "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/NOTICE" "$root/THIRD_PARTY_NOTICES" "$stage/"
+
 case "$platform" in
   windows)
     cp "$bin" "$stage/chipcam.exe"
@@ -43,7 +46,6 @@ case "$platform" in
     cp "$root/scripts/unix/install.sh" "$stage/install.sh"
     chmod 755 "$stage/install.sh"
     cp "$root/scripts/unix/INSTALL-$platform.txt" "$stage/INSTALL.txt"
-    cp "$root/LICENSE" "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/NOTICE" "$stage/"
     ;;
 esac
 

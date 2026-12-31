@@ -15,7 +15,7 @@ That is all. The workflow, on the tag:
 
 - checks that the tag matches the version in `Cargo.toml` (`vX.Y.Z`, or `vX.Y.Z-rc1` for a pre-release);
 - builds the SolidCraft plugin once (wasm), and the program for Windows (x86-64), Linux (x86-64) and macOS (aarch64 and x86_64, joined with `lipo` into one universal build and ad-hoc signed);
-- packages `ChipCAM-windows.zip`, `ChipCAM-linux-x86_64.tar.gz` and `ChipCAM-macos.zip` with `scripts/package.sh`, each holding the program, its installer, the starter tool library, `plugin/chipcam/` and `chipcam-plugin.zip`;
+- packages `ChipCAM-windows.zip`, `ChipCAM-linux-x86_64.tar.gz` and `ChipCAM-macos.zip` with `scripts/package.sh`, each holding the program, its installer, the starter tool library, `plugin/chipcam/`, `chipcam-plugin.zip`, and the license files (`LICENSE`, `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD_PARTY_NOTICES`);
 - creates the release (marked Latest; a tag with a `-` in it is a pre-release instead) and uploads the three downloads, `chipcam-plugin.zip` and `SHA256SUMS.txt`.
 
 The asset names never carry a version, so `https://github.com/chippybrown/chipcam/releases/latest/download/<asset>` always gives the newest build. Don't rename them. If a build fails, fix it, delete the tag (`git push --delete origin vX.Y.Z` and `git tag -d vX.Y.Z`) and tag again. Re-running the failed jobs on the same tag also works.

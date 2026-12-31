@@ -1,15 +1,50 @@
-# ChipCAM for SolidCraft
+# ChipCAM
 
-**Download the latest version:** [Windows](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-windows.zip) · [macOS](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-macos.zip) · [Linux](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-linux-x86_64.tar.gz) · [All releases](https://github.com/chippybrown/chipcam/releases)
+<p align="center">
+  <a href="https://github.com/chippybrown/chipcam/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chippybrown/chipcam?style=for-the-badge&logo=github&label=Latest%20release"></a>
+  <a href="LICENSE"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=for-the-badge"></a>
+  <img alt="Built with Rust" src="https://img.shields.io/badge/Built%20with-Rust-orange?style=for-the-badge&logo=rust&logoColor=white">
+  <a href="https://github.com/chippybrown/chipcad"><img alt="Pairs with ChipCAD" src="https://img.shields.io/badge/Pairs%20with-ChipCAD-6f42c1?style=for-the-badge"></a>
+</p>
 
-Runs on Windows, macOS and Linux. Downloads and install steps for each are under [Platforms](#platforms).
+<p align="center">
+  <b><a href="https://github.com/chippybrown/chipcam/releases/latest">⬇️ Download the latest ChipCAM</a></b>
+  &nbsp;·&nbsp;
+  <a href="#build-and-run">Build from source</a>
+  &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md">Contribute / fork</a>
+</p>
 
+**Free, open-source 2.5D CAM and sheet nesting for CNC routers.** ChipCAM takes a furniture or cabinet design, pulls the parts apart, nests them on plywood sheets, writes the toolpaths and G-code, and lets you watch the cut in 3D before the router ever moves.
 
-Open-source CAM companion for [SolidCraft](https://solidcraft.app) CAD. You draw the furniture in SolidCraft. ChipCAM pulls the parts apart, nests them on plywood sheets and writes the toolpaths. Then you watch the cut in 3D before the router ever moves.
+ChipCAM works with designs from:
 
-Your SolidCraft design is never changed. ChipCAM reads the `.sc` file through `solidcraft-cli` and does not save to it. All CAM work goes into a companion file next to the design, `<design>.cam.json`. That file holds sheet layout, rotations, flips, excluded parts, feeds and machine settings. When you change the design and re-import, your layout and tooling stay in place, because they are keyed by part name.
+- **[SolidCraft](https://solidcraft.app):** open a `.sc` design directly, or send it from SolidCraft with the **ChipCAM** plugin button. Your design file is never changed.
+- **[ChipCAD](https://github.com/chippybrown/chipcad):** our free, open-source 3D CAD app for makers and CNC woodworking, part of the same family of Cormeg open-source shop software. See [Using ChipCAM with ChipCAD](#using-chipcam-with-chipcad).
+- **Standalone:** ChipCAM is its own program with its own browser UI (`http://127.0.0.1:7842`) and a headless `chipcam export` command, so you don't need either CAD app open to nest, preview, simulate or post G-code for a design it has imported.
+
+ChipCAM runs locally on **Windows, macOS and Linux**. No account, no subscription, no paywall.
+
+Your design is never changed. ChipCAM reads the `.sc` file through `solidcraft-cli` and does not save to it. All CAM work goes into a companion file next to the design, `<design>.cam.json`. That file holds sheet layout, rotations, flips, excluded parts, feeds, the post processor and machine settings. When you change the design and re-import, your layout and tooling stay in place, because they are keyed by part name.
 
 > **Project status:** ChipCAM is early. It has been tested on only a few cuts so far, and features are being added as we build our own cabinets. Always check the toolpaths and the simulation before cutting.
+
+## Free to use
+
+ChipCAM is free to download, use, study, modify and fork. The source is in this repository. There is no account, subscription or paywall, and donations never unlock features.
+
+The software is provided **AS IS**, without warranty of any kind, express or implied. See [License](#license).
+
+## CNC safety
+
+ChipCAM writes toolpaths and G-code for CNC machines. A wrong path can damage the machine, the work, or injure you.
+
+- The software is provided **AS IS**, with no warranty.
+- Always verify the toolpaths and the simulation before cutting.
+- Air-cut first: run the program clear of the work before you cut material.
+- **You are responsible for machine safety**, including workholding, feeds, speeds, and the G-code you run.
+
+Only the Masso post has been tested on a real machine. Check every other post in a simulator or with an air cut first.
 
 ![Nested 48x96 sheet layout](docs/screenshots/01-sheet-layout.png)
 ![Toolpaths, iso view](docs/screenshots/02-toolpaths-iso.png)
@@ -18,6 +53,15 @@ Your SolidCraft design is never changed. ChipCAM reads the `.sc` file through `s
 ![Tool library, Rules tab](docs/screenshots/05-tool-rules.png)
 ![Relief toolpaths, iso view](docs/screenshots/06-relief-toolpaths-iso.png)
 ![Relief cut simulation](docs/screenshots/09-relief-simulation-done.png)
+
+## Highlights
+
+- **48×96 sheet nesting:** auto-nest by thickness onto 48×96 sheets (or any sheet size). Drag parts, rotate them in 90° steps (**R**), flip them (**F**), exclude them (**X**) and move them between sheets.
+- **3D cut simulation:** a material-removal height map carved by the posted G-code, with Play/Pause/Scrub/Speed and readouts for tool, XYZ, feed, operation, depth and time. The sim reads back the exact file that gets exported.
+- **Tool library:** a pop-out with **Tools** (your bits, with Import and Export, including Fusion 360 tool library JSON) and **Rules** (automatic tool choice per cut type), plus a built-in starter library.
+- **Selectable post processors:** **Masso** (default), **LinuxCNC**, **Mach3/Mach4**, **GRBL**, **generic Fanuc-style**, or a **custom** post defined in a small `.post.json` file. Readable G-code by default.
+- **Smart feature recognition:** dados, rabbets and grooves sorted by depth and width, largest fitting tool first, rest machining for corners the big bit can't reach, and profile cut-outs with tabs.
+- **3D relief:** load an STL, 3MF or grayscale heightmap, rough and finish with a ball-nose or tapered ball-nose, preview, simulate and export Masso G-code.
 
 ## Platforms
 
@@ -29,7 +73,7 @@ ChipCAM runs on Windows, macOS and Linux, wherever SolidCraft runs. SolidCraft i
 | macOS (Apple silicon and Intel, one universal build) | [ChipCAM-macos.zip](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-macos.zip) | Unzip, clear the quarantine flag (below), run `./install.sh` |
 | Linux (x86-64, built on Ubuntu 22.04, so glibc 2.35 or newer) | [ChipCAM-linux-x86_64.tar.gz](https://github.com/chippybrown/chipcam/releases/latest/download/ChipCAM-linux-x86_64.tar.gz) | `tar xzf ChipCAM-linux-x86_64.tar.gz`, then `./install.sh` in the new folder |
 
-The SolidCraft plugin is also available on its own: [chipcam-plugin.zip](https://github.com/chippybrown/chipcam/releases/latest/download/chipcam-plugin.zip). Every download has the same name in every release, so these links always give the newest one. Checksums are in `SHA256SUMS.txt` on the [release page](https://github.com/chippybrown/chipcam/releases/latest).
+The SolidCraft plugin is also available on its own: [chipcam-plugin.zip](https://github.com/chippybrown/chipcam/releases/latest/download/chipcam-plugin.zip). Every download has the same name in every release, so these links always give the newest one. Checksums are in `SHA256SUMS.txt` on the [release page](https://github.com/chippybrown/chipcam/releases/latest). The latest published release is **v0.6.0**, which includes the Windows, macOS and Linux packages.
 
 **macOS: the build is not signed, and it has not been tested on real Mac hardware yet.** GitHub builds it, and checks that it starts, but nobody has run it on a Mac. macOS blocks unsigned downloads the first time. Clear the block once, in the unzipped folder:
 
@@ -54,6 +98,13 @@ The SolidCraft folders are from [SolidCraft's documentation](https://docs.solidc
 
 Other systems (Linux on ARM, Windows on ARM) have no download yet; [build from source](#build-and-run). It's plain Rust with no system libraries.
 
+## Using ChipCAM with ChipCAD
+
+[ChipCAD](https://github.com/chippybrown/chipcad) is our free, open-source 3D CAD app: SketchUp-style Push/Pull modeling on a real B-Rep kernel, Parts & Subparts, dogbone joinery, drawing sheets and cut lists.
+
+- ChipCAD's **I/O & Sheets → Export** menu offers **STEP (.step) — CAD / ChipCAM**, plus DXF and SVG for 2D work.
+- **Today, ChipCAM imports SolidCraft `.sc` designs** (through `solidcraft-cli`). Reading ChipCAD projects or STEP files directly is planned, not built yet. If you'd like to help build that bridge, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## What v1 does (2.5D sheet goods)
 
 - **Import**: reads every solid body in a `.sc` design, including faces, edges, meshes and thicknesses. Flat panels are recognised, and each one is turned machined side up with its long axis along Y.
@@ -62,33 +113,35 @@ Other systems (Linux on ARM, Windows on ARM) have no download yet; [build from s
   - rest machining sends the corners and narrow grooves the big bit can't reach to the next smaller bit (for example a ¼" rabbet with a ⅛" back groove);
   - cut-outs are profiled with tabs.
 - **Nesting**: auto-nest by thickness onto 48×96 sheets (or any size), using ChipCAM's sheet planner. You can drag parts, rotate them in 90° steps (**R**), flip them (**F**), exclude them (**X**) and move them between sheets.
-- **G-code**: Masso dialect with ATC tool changes (`T# M6`), a spindle-up dwell and G28 homing. Toolpaths are pocket, profile, ramps, tabs and estimates). It writes one `.nc` per sheet, small tools first.
+- **G-code**: writes one file per sheet, small tools first, with pockets, profiles, ramps, tabs and time estimates. The post processor decides the dialect: Masso by default (`T# M6` ATC tool changes, spindle-up dwell, G28 homing), or LinuxCNC, Mach3/4, GRBL, Fanuc-style or custom.
 - **Fusion-style preview**:
   - green: cutting
   - orange: ramps
   - red: plunges and retracts
   - yellow dashed: rapids
   - markers: tabs
-- **Live simulation**: a material-removal height map carved by the posted G-code, with Play/Pause/Scrub/Speed and readouts for tool, XYZ, feed, operation, depth and time. The sim reads back the exact `.nc` that gets exported, so you see what the machine will do.
+- **Live simulation**: a material-removal height map carved by the posted G-code, with Play/Pause/Scrub/Speed and readouts for tool, XYZ, feed, operation, depth and time. The sim reads back the exact file that gets exported, so you see what the machine will do.
 - **3D relief**: **Relief** loads an STL, 3MF or grayscale heightmap onto a stock of chosen size. Rough with a flat or ball mill (Z-level or raster, stepdown, stepover, leave-stock), finish with a ball-nose or tapered ball-nose at 0/45/90° plus an optional cross pass, clip to the outline or a rectangle, and optionally cut the panel out. Preview, simulate, and export Masso G-code.
 - **Checks**: warnings for overlapping parts, parts off the sheet or too close to its edge, flipped parts losing their pockets, and missing tools.
 
 ## Credits
 
-ChipCAM's toolpath engine and sheet-nesting code are adapted from earlier open-source projects; see [NOTICE](NOTICE) for the credits and licenses.
+ChipCAM's toolpath engine and sheet-nesting code are adapted from earlier open-source projects. See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for the credits and licenses, including Carvepath (CAMCarve), Sheet Arrange, SolidCraft's plugin interface and three.js.
 
 ## Layout
 
 ```
 crates/cam-core     library: import, part recognition, layout model (.cam.json), rest machining,
-                    toolpath solve + Masso post, G-code parser for the preview/sim
+                    toolpath solve + post processors, G-code parser for the preview/sim
 crates/cam-server   the chipcam binary: tiny std-only HTTP server on 127.0.0.1:7842 with the
-                    web UI embedded, plus headless "export" and "capture" subcommands
-web/                Three.js UI (no build step): index.html, chip-theme.css (shared Chip family tokens), style.css, icons.js, app.js, sim.js
+                    web UI embedded, plus headless "export", "capture", "relief" and "paths"
+web/                Three.js UI (no build step): index.html, chip-theme.css, style.css, icons.js,
+                    app.js, sim.js
 examples/           dado-box-16x16.sc test design
 scripts/smoke.py    headless browser check (zero console errors + screenshots)
 solidcraft-bridge/  "ChipCAM" ribbon-button plugin for SolidCraft
-docs/               architecture.md, cam-json.md
+vendor/             vendored toolpath engine and sheet nesting (see NOTICE)
+docs/               architecture.md, cam-json.md, post-processors.md
 ```
 
 ## Getting the SolidCraft plugin
@@ -131,7 +184,7 @@ Your tool library (`%LOCALAPPDATA%\ChipCAM\chipcam-tools.json`) and your `.cam.j
 You need Rust 1.88 or newer (`rustup update`). Everything ChipCAM builds from is in this repository, so a fresh clone builds as it is.
 
 ```sh
-git clone <this repository>
+git clone https://github.com/chippybrown/chipcam.git
 cd chipcam
 cargo build --release
 cargo test --release
@@ -174,12 +227,29 @@ ChipCAM uses one tool library, `chipcam-tools.json`, kept in ChipCAM's own data 
 - **Import**: the **Import…** button opens a JSON file. ChipCAM checks it and shows how many tools it has, a preview list and any warnings. Then choose **Merge** (adds the new tools and replaces tools with the same number on the same machine) or **Replace** (the file becomes your library). Your current file is backed up next to it before an import is written.
 - **Formats accepted**: ChipCAM's own library JSON, and Fusion 360 tool library `.json` exports (flat, ball, chamfer, radius and tapered mills; sizes converted to mm). Other files are refused with a message, and your library stays as it was.
 
+## Contributing and Forking
+
+**Forks are welcome.** ChipCAM is MIT OR Apache-2.0. Fork it, adapt it to your machine, and send useful changes back as pull requests.
+
+- Read **[CONTRIBUTING.md](CONTRIBUTING.md)**, including a guide to **adding a post processor for your CNC controller**.
+- Ran a post on your machine? Tell us how it went in an [issue](https://github.com/chippybrown/chipcam/issues). Only the Masso post has been tested on a real machine so far.
+- New here? Look for issues labeled [`good first issue`](https://github.com/chippybrown/chipcam/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+
+## Support the Project
+
+ChipCAM is **100% free and open-source, forever**, with no paywalls. If it helps your shop, starring the repo, sharing your cuts and reporting what worked on your machine all help. [Donate with PayPal](https://www.paypal.me/cormegbuilds). Donations help keep ChipCAM going.
+
+## Contact
+
+Bug reports, machine results and feature ideas go to [GitHub Issues](https://github.com/chippybrown/chipcam/issues). For sales, write to [sales@cormeg.com](mailto:sales@cormeg.com).
+
 ## Roadmap
 
 1. **ChipCAM** button in SolidCraft, through `solidcraft-bridge/`.
+   - Direct import of **ChipCAD** projects / STEP exports.
 2. Drill and boring operations, V-carve and chamfer, and an inside-corner dogbone option.
 3. Toolpaths along the part edge for labels and engraving.
-4. 3D reliefs: STL/3MF or heightmap, Z-level or raster roughing, drop-cutter finishing, Masso G-code.
+4. 3D reliefs: STL/3MF or heightmap, Z-level or raster roughing, drop-cutter finishing, Masso G-code. **Shipped in v0.6.0.**
 5. 4th-axis rotary: wrapped and indexed toolpaths for cylinders and turned parts.
 6. Laser and plasma posts for the same nesting: kerf compensation, lead-ins, pierce delays, THC.
 
@@ -187,4 +257,4 @@ Built for a Masso G3 5×10 router with a 16-tool ATC, but the post and the machi
 
 ## License
 
-Dual-licensed under MIT or Apache-2.0, at your option. See NOTICE for third-party credits.
+Dual-licensed under MIT or Apache-2.0, at your option. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE), [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for third-party credits.
