@@ -1,8 +1,45 @@
-ChipCAM for SolidCraft
+ChipCAM
 Copyright 2026 Chip Brown and contributors
 
-This product builds on:
-- Carvepath engine (CAMCarve), Apache License 2.0 - toolpath generation, posts, tool library, estimates.
-- Sheet Arrange core, Apache License 2.0 - sheet nesting and face-up orientation.
-- cavalier_contours, MIT OR Apache-2.0 - polyline offsets and booleans.
-- three.js r170 (web/vendor/three), MIT License - see web/vendor/three/LICENSE.
+ChipCAM is dual-licensed under MIT OR Apache-2.0. See LICENSE, LICENSE-MIT
+and LICENSE-APACHE.
+
+This product includes or is derived from the third-party work listed below.
+Full license texts and the Cargo dependency list are in THIRD_PARTY_NOTICES.
+
+Bundled or derived work
+-----------------------
+
+- Carvepath engine (CAMCarve), Apache License 2.0
+  Toolpath generation, posts, tool library and estimates.
+  Vendored as vendor/chipcam-engine. See vendor/chipcam-engine/LICENSE and
+  vendor/chipcam-engine/NOTICE.upstream.
+  https://github.com/CAMCarve/Carvepath
+
+- Sheet Arrange core, Apache License 2.0
+  Sheet nesting and face-up orientation.
+  Vendored as vendor/chipcam-nesting. The vendored crate had no LICENSE file;
+  the Apache License 2.0 text is now in vendor/chipcam-nesting/LICENSE-APACHE.
+
+- SolidCraft plugin interface (tangency-labs/solidcraft), MIT OR Apache-2.0
+  solidcraft-bridge/wit/plugin.wit is SolidCraft's craft:plugin@0.2.0 WIT,
+  copied for the ChipCAM plugin, with ChipCAM's own world added at the end.
+  Copyright the SolidCraft contributors.
+  https://github.com/tangency-labs/solidcraft
+  ChipCAM is not part of SolidCraft and is not endorsed by Tangency Labs.
+
+- three.js r170 (web/vendor/three), MIT License
+  Includes three.module.min.js and addons/controls/OrbitControls.js.
+  Copyright 2010-2024 Three.js Authors.
+  See web/vendor/three/LICENSE.
+
+- cavalier_contours, MIT OR Apache-2.0
+  Polyline offsets and booleans.
+  Copyright Buck McCready.
+
+Cargo dependencies
+------------------
+
+The chipcam binary and the SolidCraft plugin statically link Rust crates from
+crates.io. THIRD_PARTY_NOTICES lists every crate in Cargo.lock and
+solidcraft-bridge/Cargo.lock, with its license.

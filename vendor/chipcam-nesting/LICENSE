@@ -1,0 +1,12 @@
+Sheet Arrange core
+Used by ChipCAM as the vendored chipcam-nesting crate
+(sheet nesting and face-up orientation).
+
+Licensed under the Apache License, Version 2.0.
+
+A complete copy of the Apache License 2.0 is in LICENSE-APACHE
+in this folder, and in LICENSE-APACHE at the root of the ChipCAM
+repository.
+
+ChipCAM's NOTICE file records this credit. The original Sheet Arrange
+copyright notice was not present in the vendored sources.

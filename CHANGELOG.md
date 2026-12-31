@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Public launch docs: README, CONTRIBUTING.md, funding link, complete Apache-2.0 license text, and third-party notices. Release archives now include LICENSE, LICENSE-MIT, LICENSE-APACHE, NOTICE and THIRD_PARTY_NOTICES.
+
 ## 0.6.0 - 2026-12-24
 
 - ChipCAM now uses the same look as ChipCAD: milled-chip logo, blue brand, shared colours and type, icon toolbar, left dock and panel, dialogs, number fields, and Light / Dark / Slate Blue / System themes. Shared tokens live in `web/chip-theme.css` (see `docs/chip-theme.md`). CAM logic and G-code output are unchanged.

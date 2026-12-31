@@ -131,12 +131,25 @@ jobs:
           scripts/package.sh macos   parts/bin-macos/chipcam       parts/plugin dist
           # The plugin on its own, for SolidCraft's Install plugin... (also inside each download).
           cp parts/plugin/chipcam-plugin.zip dist/chipcam-plugin.zip
+          # Ship the same license files with the standalone plugin download.
+          mkdir -p plugin-license
+          cp LICENSE LICENSE-MIT LICENSE-APACHE NOTICE THIRD_PARTY_NOTICES plugin-license/
+          (cd plugin-license && zip -q ../dist/chipcam-plugin.zip LICENSE LICENSE-MIT LICENSE-APACHE NOTICE THIRD_PARTY_NOTICES)
           (cd dist && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt)
       - name: Check the contents
         run: |
           unzip -l dist/ChipCAM-windows.zip
           tar tzvf dist/ChipCAM-linux-x86_64.tar.gz
           unzip -l dist/ChipCAM-macos.zip
+          unzip -l dist/chipcam-plugin.zip
+          for archive in dist/ChipCAM-windows.zip dist/ChipCAM-macos.zip dist/chipcam-plugin.zip; do
+            for file in LICENSE LICENSE-MIT LICENSE-APACHE NOTICE THIRD_PARTY_NOTICES; do
+              unzip -Z1 "$archive" | grep -E "(^|/)${file}$" >/dev/null || { echo "::error::$archive is missing $file"; exit 1; }
+            done
+          done
+          for file in LICENSE LICENSE-MIT LICENSE-APACHE NOTICE THIRD_PARTY_NOTICES; do
+            tar tzf dist/ChipCAM-linux-x86_64.tar.gz | grep -E "(^|/)${file}$" >/dev/null || { echo "::error::linux archive is missing $file"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: chipcam-release-files
